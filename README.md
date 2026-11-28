@@ -1,5 +1,7 @@
 # Documentos e Validade
 
+**Navegação** · [Funcionalidades](#funcionalidades) · [Requisitos e compilação](#requisitos-e-compilação) · [Comandos](#comandos) · [Código e estudo](docs/ENGENHARIA_REVERSA.md)
+
 Ferramenta de linha de comando em Kotlin para cadastrar documentos, acompanhar vencimentos e exportar lembretes para calendários compatíveis com iCalendar (RFC 5545).
 
 ## Funcionalidades
@@ -75,3 +77,9 @@ Não envia notificações, não acessa calendários e não transmite dados pela 
 Licença: ainda não definida.
 
 Linhas vazias dentro de um TSV agora são tratadas como entrada malformada em vez de ignoradas silenciosamente; a quebra final de linha e catálogos vazios continuam válidos. Na gravação, destinos que já são links simbólicos são recusados para evitar substituições inesperadas do arquivo de registro.
+
+## Código e roteiro de estudo
+
+Qual é a diferença entre informar uma data de vencimento e criar uma notificação no calendário do usuário? O [guia de engenharia reversa](docs/ENGENHARIA_REVERSA.md) reúne o mapa dos módulos e uma pergunta técnica baseada no projeto.
+
+Mantido por [João Junior](https://github.com/juniordev830).

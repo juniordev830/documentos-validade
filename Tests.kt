@@ -181,6 +181,35 @@ object DocumentTests {
         }
     }
 
+    private fun testListFilters() {
+        val path = Files.createTempFile("documentos-filtro-", ".tsv")
+        try {
+            saveDocuments(path.toFile(), fixture() + Document("Identidade", today.plusDays(50), "Pessoal"))
+            val original = Files.readString(path)
+            fun list(vararg flags: String): String =
+                executeCommand(arrayOf("listar", today.toString(), path.toString(), *flags))
+            fun titles(output: String) = output.trimEnd().lines().drop(1).map { it.substringBefore('\t') }
+
+            assertEquals(listOf("CNH; renovar", "Passaporte", "Identidade"),
+                titles(list("--categoria", "pEsSoAl")))
+            assertEquals(listOf("CNH; renovar", "Seguro", "Passaporte"), titles(list("--atencao")))
+            assertEquals(listOf("CNH; renovar", "Passaporte"),
+                titles(list("--atencao", "--dias", "10", "--categoria", "Pessoal")))
+            assertEquals(listOf("CNH; renovar"),
+                titles(list("--categoria", "Pessoal", "--atencao", "--dias", "9")))
+            assertEquals(emptyList<String>(), titles(list("--categoria", "Ausente")))
+            assertFails { list("--categoria") }
+            assertFails { list("--categoria", " ") }
+            assertFails { list("--categoria", "--atencao") }
+            assertFails { list("--categoria", "Pessoal", "--categoria", "Compras") }
+            assertFails { list("--atencao", "--atencao") }
+            assertFails { list("--dias", "0", "--dias", "1") }
+            assertEquals(original, Files.readString(path))
+        } finally {
+            Files.deleteIfExists(path)
+        }
+    }
+
     fun runAll() {
         testValidation()
         testTsv()
@@ -188,6 +217,7 @@ object DocumentTests {
         testStatusAndReport()
         testCalendar()
         testPersistenceAndCli()
+        testListFilters()
         println("$checks verificações aprovadas")
     }
 }

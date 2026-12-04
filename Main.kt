@@ -266,6 +266,36 @@ private fun optionalDays(args: Array<String>, index: Int): Int {
     return args[index + 1].toInt().also { require(it in 0..3650) }
 }
 
+private data class ListOptions(
+    val days: Int = 30, val category: String? = null, val onlyAttention: Boolean = false
+)
+
+private fun listOptions(args: Array<String>, start: Int): ListOptions {
+    var options = ListOptions()
+    var index = start
+    val seen = mutableSetOf<String>()
+    while (index < args.size) {
+        val flag = args[index++]
+        require(seen.add(flag)) { "Opção repetida: $flag" }
+        when (flag) {
+            "--dias" -> {
+                val days = args.getOrNull(index++)?.toIntOrNull()
+                require(days != null && days in 0..3650) { "Use --dias com um inteiro de 0 a 3650" }
+                options = options.copy(days = days)
+            }
+            "--categoria" -> {
+                val name = args.getOrNull(index++)
+                require(name != null && !name.startsWith("--")) { "Informe o nome da categoria" }
+                validateText(name, "Categoria", 40, allowEmpty = false)
+                options = options.copy(category = name)
+            }
+            "--atencao" -> options = options.copy(onlyAttention = true)
+            else -> throw IllegalArgumentException("Opção desconhecida: $flag")
+        }
+    }
+    return options
+}
+
 private fun documentFromArgs(args: Array<String>, start: Int): Document {
     require(args.size in (start + 2)..(start + 5)) { "Informe título, data e opcionais" }
     return Document(
@@ -287,9 +317,12 @@ fun executeCommand(args: Array<String>): String {
             calendar(readDocuments(File(args[2])), parseDay(args[1]))
         }
         "listar" -> {
-            require(args.size >= 3) { "Uso: listar DATA arquivo.tsv [--dias N]" }
+            require(args.size >= 3) { "Uso: listar DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao]" }
             val today = parseDay(args[1])
-            val rows = listDocuments(readDocuments(File(args[2])), today, optionalDays(args, 3))
+            val options = listOptions(args, 3)
+            val rows = listDocuments(
+                readDocuments(File(args[2])), today, options.days, options.category, options.onlyAttention
+            )
             (listOf("titulo\tvalidade\tcategoria\tdias_restantes\tstatus") + rows.map {
                 "${it.document.title}\t${it.document.date}\t${it.document.category}\t${it.daysRemaining}\t${it.status}"
             }).joinToString("\n", postfix = "\n")

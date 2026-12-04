@@ -23,7 +23,7 @@ kotlinc Main.kt Tests.kt -include-runtime -d app.jar
 java -jar app.jar --self-test
 ~~~
 
-A suíte automatizada executa **90 verificações** de validação, importação, persistência, comandos, classificações, relatório e iCalendar. O workflow em .github/workflows/ci.yml também valida os comandos reais contra examples/documentos.tsv.
+A suíte automatizada executa verificações de validação, importação, persistência, comandos, classificações, relatório e iCalendar. O workflow em .github/workflows/ci.yml também valida os comandos reais contra examples/documentos.tsv.
 
 ## Comandos
 
@@ -37,6 +37,7 @@ java -jar app.jar calendario 2026-11-08 examples/documentos.tsv > validade.ics
 # Consultar vencimentos e relatórios (janela padrão: 30 dias)
 java -jar app.jar listar 2026-11-08 examples/documentos.tsv
 java -jar app.jar listar 2026-11-08 examples/documentos.tsv --dias 60
+java -jar app.jar listar 2026-11-08 examples/documentos.tsv --categoria "Geral" --atencao --dias 60
 java -jar app.jar relatorio 2026-11-08 examples/documentos.tsv
 
 # Criar ou editar um arquivo TSV local
@@ -44,6 +45,8 @@ java -jar app.jar adicionar meus-documentos.tsv "CNH" 2027-01-15 "Pessoal" "Reno
 java -jar app.jar atualizar meus-documentos.tsv "CNH" 2027-01-15 "CNH" 2027-02-01 "Pessoal" "Renovada" 30
 java -jar app.jar remover meus-documentos.tsv "CNH" 2027-02-01
 ~~~
+
+Na listagem, `--categoria NOME` procura uma categoria exata sem distinguir maiúsculas de minúsculas. `--atencao` mostra vencidos, vencimentos na data de consulta e os próximos dentro de `--dias` (30 por padrão). Os filtros podem ser combinados em qualquer ordem e não alteram o TSV.
 
 **Importante:** os comandos de edição modificam o TSV informado. Faça backup dos dados reais antes de editar. As datas são ISO 8601 (AAAA-MM-DD). Os argumentos de texto com espaços devem ser colocados entre aspas.
 

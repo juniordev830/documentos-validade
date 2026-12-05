@@ -16,7 +16,7 @@ jobs:
           echo 'b6698d5728ad8f9edcdd01617d638073191d8a03139cc538a391b4e3759ad297  kotlin.zip' | sha256sum --check --strict
           unzip -q kotlin.zip -d /tmp/kotlin-tools
           /tmp/kotlin-tools/kotlinc/bin/kotlinc Main.kt Tests.kt -include-runtime -d app.jar
-      - name: Executar 90 verificações automatizadas
+      - name: Executar verificações automatizadas
         run: java -jar app.jar --self-test
 
       - name: Verificar exportação e comandos de consulta
@@ -45,5 +45,11 @@ jobs:
               assert legacy.returncode == 0 and "BEGIN:VCALENDAR" in legacy.stdout
               bad = subprocess.run(["java","-jar","app.jar","listar","2026-12-31",str(path),"--dias","-1"],capture_output=True,text=True)
               assert bad.returncode == 2 and not bad.stdout
-          print("3 cenários CLI OK")
+              filtered = subprocess.run(["java","-jar","app.jar","calendario","2026-12-31",str(path),
+                                         "--categoria","Geral","--atencao","--dias","7","--sem-notas"],
+                                        capture_output=True,text=True)
+              assert filtered.returncode == 0, filtered.stderr
+              assert filtered.stdout.count("BEGIN:VEVENT") == 2
+              assert "SUMMARY:Limite" in filtered.stdout and "SUMMARY:Fora" not in filtered.stdout
+          print("4 cenários CLI OK")
           PY

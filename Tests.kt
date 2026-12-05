@@ -210,6 +210,37 @@ object DocumentTests {
         }
     }
 
+    private fun testCalendarFilters() {
+        val path = Files.createTempFile("documentos-exportacao-", ".tsv")
+        try {
+            saveDocuments(path.toFile(), fixture())
+            val original = Files.readString(path)
+            fun export(vararg flags: String): String =
+                executeCommand(arrayOf("calendario", today.toString(), path.toString(), *flags))
+
+            val legacy = executeCommand(arrayOf(today.toString(), path.toString()))
+            assertEquals(legacy, export())
+            assertThat(export().contains("DESCRIPTION:Renovar\\, urgente"), "Notas preservadas por padrão")
+            val shared = export("--sem-notas", "--categoria", "pEsSoAl", "--dias", "10", "--atencao")
+            assertEquals(2, shared.lineSequence().count { it == "BEGIN:VEVENT" })
+            assertThat(shared.contains("SUMMARY:Passaporte"), "Inclui o último dia da janela")
+            assertThat(shared.contains("BEGIN:VALARM"), "Mantém o lembrete ao omitir notas")
+            assertThat(!shared.contains("urgente"), "Não exporta notas no modo sem notas")
+            assertThat(!shared.contains("Garantia notebook"), "Categoria não selecionada deve ficar de fora")
+            assertEquals(1, export("--dias", "9", "--atencao", "--categoria", "Pessoal")
+                .lineSequence().count { it == "BEGIN:VEVENT" })
+            val empty = export("--categoria", "Não existe")
+            assertThat(empty.endsWith("END:VCALENDAR\r\n"), "Calendário vazio mantém o contêiner")
+            assertThat(!empty.contains("BEGIN:VEVENT"), "Calendário vazio não tem eventos")
+            assertFails { export("--sem-notas", "--sem-notas") }
+            assertFails { export("--dias", "-1") }
+            assertFails { executeCommand(arrayOf("listar", today.toString(), path.toString(), "--sem-notas")) }
+            assertEquals(original, Files.readString(path))
+        } finally {
+            Files.deleteIfExists(path)
+        }
+    }
+
     fun runAll() {
         testValidation()
         testTsv()
@@ -218,6 +249,7 @@ object DocumentTests {
         testCalendar()
         testPersistenceAndCli()
         testListFilters()
+        testCalendarFilters()
         println("$checks verificações aprovadas")
     }
 }

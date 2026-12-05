@@ -227,7 +227,10 @@ fun foldIcsLine(line: String): String {
     return result.toString()
 }
 
-fun calendar(documents: List<Document>, today: LocalDate): String {
+fun calendar(documents: List<Document>, today: LocalDate): String =
+    renderCalendar(documents, today, includeNotes = true)
+
+private fun renderCalendar(documents: List<Document>, today: LocalDate, includeNotes: Boolean): String {
     validateCollection(documents)
     val fmt = DateTimeFormatter.BASIC_ISO_DATE
     val lines = mutableListOf(
@@ -244,7 +247,7 @@ fun calendar(documents: List<Document>, today: LocalDate): String {
         lines += "DTEND;VALUE=DATE:${document.date.plusDays(1).format(fmt)}"
         lines += "SUMMARY:${escapeIcs(document.title)}"
         if (document.category != "Geral") lines += "CATEGORIES:${escapeIcs(document.category)}"
-        if (document.notes.isNotEmpty()) lines += "DESCRIPTION:${escapeIcs(document.notes)}"
+        if (includeNotes && document.notes.isNotEmpty()) lines += "DESCRIPTION:${escapeIcs(document.notes)}"
         if (document.reminderDays > 0) {
             lines += "BEGIN:VALARM"
             lines += "ACTION:DISPLAY"
@@ -266,12 +269,13 @@ private fun optionalDays(args: Array<String>, index: Int): Int {
     return args[index + 1].toInt().also { require(it in 0..3650) }
 }
 
-private data class ListOptions(
-    val days: Int = 30, val category: String? = null, val onlyAttention: Boolean = false
+private data class QueryOptions(
+    val days: Int = 30, val category: String? = null, val onlyAttention: Boolean = false,
+    val omitNotes: Boolean = false
 )
 
-private fun listOptions(args: Array<String>, start: Int): ListOptions {
-    var options = ListOptions()
+private fun queryOptions(args: Array<String>, start: Int, export: Boolean = false): QueryOptions {
+    var options = QueryOptions()
     var index = start
     val seen = mutableSetOf<String>()
     while (index < args.size) {
@@ -290,6 +294,10 @@ private fun listOptions(args: Array<String>, start: Int): ListOptions {
                 options = options.copy(category = name)
             }
             "--atencao" -> options = options.copy(onlyAttention = true)
+            "--sem-notas" -> {
+                require(export) { "A opção --sem-notas é exclusiva de calendario" }
+                options = options.copy(omitNotes = true)
+            }
             else -> throw IllegalArgumentException("Opção desconhecida: $flag")
         }
     }
@@ -313,13 +321,20 @@ fun executeCommand(args: Array<String>): String {
     }
     return when (args[0]) {
         "calendario" -> {
-            require(args.size == 3) { "Uso: calendario DATA arquivo.tsv" }
-            calendar(readDocuments(File(args[2])), parseDay(args[1]))
+            require(args.size >= 3) {
+                "Uso: calendario DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao] [--sem-notas]"
+            }
+            val today = parseDay(args[1])
+            val options = queryOptions(args, 3, export = true)
+            val selected = listDocuments(
+                readDocuments(File(args[2])), today, options.days, options.category, options.onlyAttention
+            ).map { it.document }
+            renderCalendar(selected, today, includeNotes = !options.omitNotes)
         }
         "listar" -> {
             require(args.size >= 3) { "Uso: listar DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao]" }
             val today = parseDay(args[1])
-            val options = listOptions(args, 3)
+            val options = queryOptions(args, 3)
             val rows = listDocuments(
                 readDocuments(File(args[2])), today, options.days, options.category, options.onlyAttention
             )

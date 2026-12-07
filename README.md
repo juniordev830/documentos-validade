@@ -32,8 +32,8 @@ A suíte automatizada executa verificações de validação, importação, persi
 java -jar app.jar 2026-11-08 examples/documentos.tsv > validade.ics
 
 # Exportação explícita
-java -jar app.jar calendario 2026-11-08 examples/documentos.tsv > validade.ics
-java -jar app.jar calendario 2026-11-08 examples/documentos.tsv --categoria "Geral" --atencao --dias 60 --sem-notas > validade-selecionada.ics
+java -jar app.jar calendario 2026-11-08 examples/documentos.tsv --saida validade.ics
+java -jar app.jar calendario 2026-11-08 examples/documentos.tsv --categoria "Geral" --atencao --dias 60 --sem-notas --saida validade-selecionada.ics
 
 # Consultar vencimentos e relatórios (janela padrão: 30 dias)
 java -jar app.jar listar 2026-11-08 examples/documentos.tsv
@@ -55,6 +55,11 @@ lembretes. Títulos e categorias continuam no arquivo; confira-os antes
 de compartilhar. Sem opções, a exportação continua completa e
 compatível com o comando antigo. Veja a
 [especificação](docs/specs/001-calendario-seletivo.md).
+
+Prefira `--saida destino.ics` a redirecionar a saída com `>` quando quiser
+preservar uma exportação anterior se o TSV estiver inválido. O programa só
+substitui o arquivo depois de preparar a exportação inteira e não permite usar
+o TSV como destino. Veja os [critérios da gravação](docs/specs/002-gravar-calendario-local.md).
 
 **Importante:** os comandos de edição modificam o TSV informado. Faça backup dos dados reais antes de editar. As datas são ISO 8601 (AAAA-MM-DD). Os argumentos de texto com espaços devem ser colocados entre aspas.
 

@@ -4,6 +4,7 @@ import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
+import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -113,8 +114,10 @@ fun readDocuments(file: File): List<Document> {
 
 /** Replace an existing TSV only after successful validation and temporary write. */
 fun saveDocuments(file: File, documents: List<Document>) {
-    val text = serializeDocuments(documents)
-    val target = file.toPath().toAbsolutePath()
+    replaceLocalFile(file.toPath().toAbsolutePath(), serializeDocuments(documents))
+}
+
+private fun replaceLocalFile(target: Path, text: String) {
     val directory = target.parent
     require(!Files.isSymbolicLink(target)) { "Destino simbólico não permitido" }
     require(Files.isDirectory(directory)) { "Diretório de destino inexistente" }
@@ -129,6 +132,17 @@ fun saveDocuments(file: File, documents: List<Document>) {
     } finally {
         Files.deleteIfExists(temporary)
     }
+}
+
+private fun saveCalendarFile(source: File, destination: File, content: String) {
+    val target = destination.toPath().toAbsolutePath()
+    require(destination.extension.equals("ics", ignoreCase = true)) { "Use um destino .ics" }
+    require(!Files.isSymbolicLink(target)) { "Destino simbólico não permitido" }
+    if (Files.exists(target)) {
+        require(Files.isRegularFile(target)) { "Destino deve ser um arquivo comum" }
+        require(!Files.isSameFile(source.toPath(), target)) { "Origem e destino devem ser diferentes" }
+    }
+    replaceLocalFile(target, content)
 }
 
 fun addDocument(documents: List<Document>, document: Document): List<Document> =
@@ -274,7 +288,7 @@ private fun optionalDays(args: Array<String>, index: Int): Int {
 
 private data class QueryOptions(
     val days: Int = 30, val category: String? = null, val onlyAttention: Boolean = false,
-    val omitNotes: Boolean = false
+    val omitNotes: Boolean = false, val outputFile: File? = null
 )
 
 private fun queryOptions(args: Array<String>, start: Int, export: Boolean = false): QueryOptions {
@@ -301,6 +315,12 @@ private fun queryOptions(args: Array<String>, start: Int, export: Boolean = fals
                 require(export) { "A opção --sem-notas é exclusiva de calendario" }
                 options = options.copy(omitNotes = true)
             }
+            "--saida" -> {
+                require(export) { "A opção --saida é exclusiva de calendario" }
+                val name = args.getOrNull(index++)
+                require(!name.isNullOrBlank() && !name.startsWith("--")) { "Informe o arquivo .ics de destino" }
+                options = options.copy(outputFile = File(name))
+            }
             else -> throw IllegalArgumentException("Opção desconhecida: $flag")
         }
     }
@@ -325,14 +345,19 @@ fun executeCommand(args: Array<String>): String {
     return when (args[0]) {
         "calendario" -> {
             require(args.size >= 3) {
-                "Uso: calendario DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao] [--sem-notas]"
+                "Uso: calendario DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao] [--sem-notas] [--saida arquivo.ics]"
             }
             val today = parseDay(args[1])
             val options = queryOptions(args, 3, export = true)
+            val input = File(args[2])
             val selected = listDocuments(
-                readDocuments(File(args[2])), today, options.days, options.category, options.onlyAttention
+                readDocuments(input), today, options.days, options.category, options.onlyAttention
             ).map { it.document }
-            renderCalendar(selected, today, includeNotes = !options.omitNotes)
+            val content = renderCalendar(selected, today, includeNotes = !options.omitNotes)
+            if (options.outputFile == null) content else {
+                saveCalendarFile(input, options.outputFile, content)
+                "Calendário salvo\n"
+            }
         }
         "listar" -> {
             require(args.size >= 3) { "Uso: listar DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao]" }

@@ -7,6 +7,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 
@@ -80,6 +81,8 @@ fun parseDocuments(tsv: String): List<Document> {
                 notes = if (cells.size == 5) cells[3] else "",
                 reminderDays = if (cells.size == 5) cells[4].toInt() else 0
             ).validated()
+        } catch (error: DateTimeParseException) {
+            throw IllegalArgumentException("Linha ${index + 2}: Validade inválida; use AAAA-MM-DD", error)
         } catch (error: IllegalArgumentException) {
             throw IllegalArgumentException("Linha ${index + 2}: ${error.message}", error)
         }

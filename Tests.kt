@@ -63,7 +63,14 @@ object DocumentTests {
         assertFails { parseDocuments("titulo\tvalidade\nCNH\t2026-12-31\n\n") }
         assertEquals(emptyList<Document>(), parseDocuments("titulo\tvalidade\n"))
         assertFails { parseDocuments("titulo\tvalidade\nCNH\n") }
-        assertFails { parseDocuments("titulo\tvalidade\nCNH\t2026-02-30\n") }
+        val invalidDate = runCatching {
+            parseDocuments("titulo\tvalidade\nCNH\t2026-12-31\nRG\t2026-02-30\n")
+        }.exceptionOrNull()
+        assertEquals("Linha 3: Validade inválida; use AAAA-MM-DD", invalidDate?.message)
+        val invalidExtendedDate = runCatching {
+            parseDocuments("titulo\tvalidade\tcategoria\tnotas\tlembrete_dias\nCNH\t8/11/2026\tGeral\t\t0\n")
+        }.exceptionOrNull()
+        assertEquals("Linha 2: Validade inválida; use AAAA-MM-DD", invalidExtendedDate?.message)
         assertFails { parseDocuments("titulo\tvalidade\nCNH\t2026-12-31\textra\n") }
         assertFails { parseDocuments("titulo\tvalidade\nCNH\t2026-12-31\ncnH\t2026-12-31\n") }
         assertFails { parseDocuments("titulo\tvalidade\tcategoria\tnotas\tlembrete_dias\nCNH\t2026-12-31\tGeral\t\tfoo\n") }

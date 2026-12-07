@@ -248,6 +248,49 @@ object DocumentTests {
         }
     }
 
+    private fun testCalendarFileOutput() {
+        val directory = Files.createTempDirectory("documentos-ics-")
+        val input = directory.resolve("origem.tsv")
+        val output = directory.resolve("destino.ics")
+        try {
+            saveDocuments(input.toFile(), fixture())
+            val original = Files.readAllBytes(input).toList()
+            Files.writeString(output, "anterior")
+            fun export(vararg flags: String) =
+                executeCommand(arrayOf("calendario", today.toString(), input.toString(), *flags))
+
+            assertEquals("Calendário salvo\n",
+                export("--saida", output.toString(), "--sem-notas", "--categoria", "Pessoal"))
+            val generated = Files.readString(output)
+            assertEquals(export("--sem-notas", "--categoria", "Pessoal"), generated)
+            assertThat(generated.endsWith("END:VCALENDAR\r\n"), "Preserva CRLF")
+            assertThat(!generated.contains("urgente"), "Filtro também vale no arquivo")
+            assertEquals(original, Files.readAllBytes(input).toList())
+
+            assertFails { export("--saida") }
+            assertFails { export("--saida", " ") }
+            assertFails { export("--saida", "--sem-notas") }
+            assertFails { export("--saida", output.toString(), "--saida", output.toString()) }
+            assertFails { export("--saida", directory.resolve("sub/arquivo.ics").toString()) }
+            assertFails { export("--saida", directory.resolve("arquivo.txt").toString()) }
+            assertFails {
+                executeCommand(arrayOf("listar", today.toString(), input.toString(), "--saida", output.toString()))
+            }
+
+            val symbolic = Files.createSymbolicLink(directory.resolve("vinculo.ics"), output.fileName)
+            assertFails { export("--saida", symbolic.toString()) }
+            val hard = Files.createLink(directory.resolve("entrada-vinculada.ics"), input)
+            assertFails { export("--saida", hard.toString()) }
+            assertEquals(original, Files.readAllBytes(input).toList())
+
+            Files.writeString(input, "titulo\tvalidade\nRegistro fictício\t2026-02-30\n")
+            assertFails { export("--saida", output.toString()) }
+            assertEquals(generated, Files.readString(output))
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
+    }
+
     fun runAll() {
         testValidation()
         testTsv()
@@ -257,6 +300,7 @@ object DocumentTests {
         testPersistenceAndCli()
         testListFilters()
         testCalendarFilters()
+        testCalendarFileOutput()
         println("$checks verificações aprovadas")
     }
 }

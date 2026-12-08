@@ -252,6 +252,18 @@ fun foldIcsLine(line: String): String {
 fun calendar(documents: List<Document>, today: LocalDate): String =
     renderCalendar(documents, today, includeNotes = true)
 
+private fun calendarUidKey(document: Document): String {
+    if ('|' !in document.title && '|' !in document.category) {
+        // Keep legacy calendar IDs for unambiguous input.
+        return "${document.title}|${document.date}" +
+            if (document.category == "Geral") "" else "|${document.category}"
+    }
+    // Length delimiters distinguish pipes in values from structural separators.
+    // A NUL prefix cannot occur in any validated legacy key.
+    return listOf(document.title, document.date.toString(), document.category)
+        .joinToString(separator = "", prefix = "\u0000") { "${it.length}:$it" }
+}
+
 private fun renderCalendar(documents: List<Document>, today: LocalDate, includeNotes: Boolean): String {
     validateCollection(documents)
     val fmt = DateTimeFormatter.BASIC_ISO_DATE
@@ -259,9 +271,7 @@ private fun renderCalendar(documents: List<Document>, today: LocalDate, includeN
         "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Documentos Validade//PT-BR", "CALSCALE:GREGORIAN"
     )
     for (document in documents.sortedWith(compareBy<Document> { it.date }.thenBy { it.title })) {
-        val key = "${document.title}|${document.date}" +
-            if (document.category == "Geral") "" else "|${document.category}"
-        val uid = UUID.nameUUIDFromBytes(key.toByteArray(StandardCharsets.UTF_8))
+        val uid = UUID.nameUUIDFromBytes(calendarUidKey(document).toByteArray(StandardCharsets.UTF_8))
         lines += "BEGIN:VEVENT"
         lines += "UID:$uid@documentos-validade.local"
         lines += "DTSTAMP:${today.format(fmt)}T000000Z"

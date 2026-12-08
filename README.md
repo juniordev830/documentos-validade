@@ -40,6 +40,7 @@ java -jar app.jar listar 2026-11-08 examples/documentos.tsv
 java -jar app.jar listar 2026-11-08 examples/documentos.tsv --dias 60
 java -jar app.jar listar 2026-11-08 examples/documentos.tsv --categoria "Geral" --atencao --dias 60
 java -jar app.jar relatorio 2026-11-08 examples/documentos.tsv
+java -jar app.jar relatorio 2026-11-08 examples/documentos.tsv --categoria "Geral" --atencao --dias 60
 
 # Criar ou editar um arquivo TSV local
 java -jar app.jar adicionar meus-documentos.tsv "CNH" 2027-01-15 "Pessoal" "Renovar" 30
@@ -48,6 +49,9 @@ java -jar app.jar remover meus-documentos.tsv "CNH" 2027-02-01
 ~~~
 
 Na listagem, `--categoria NOME` procura uma categoria exata sem distinguir maiúsculas de minúsculas. `--atencao` mostra vencidos, vencimentos na data de consulta e os próximos dentro de `--dias` (30 por padrão). Os filtros podem ser combinados em qualquer ordem e não alteram o TSV.
+
+O comando `relatorio` aceita os mesmos filtros de `listar`. Os totais por
+situação e categoria refletem apenas os documentos selecionados.
 
 A exportação explícita com `calendario` aceita os mesmos filtros de
 `listar`. Use `--sem-notas` para omitir as notas do .ics mantendo os

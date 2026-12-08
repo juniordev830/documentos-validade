@@ -201,8 +201,13 @@ data class ExpiryReport(
     val byCategory: Map<String, Int>
 )
 
-fun buildReport(documents: List<Document>, today: LocalDate, upcomingDays: Int = 30): ExpiryReport {
-    val overviews = listDocuments(documents, today, upcomingDays)
+fun buildReport(documents: List<Document>, today: LocalDate, upcomingDays: Int = 30): ExpiryReport =
+    buildReport(documents, today, upcomingDays, category = null, onlyAttention = false)
+
+private fun buildReport(
+    documents: List<Document>, today: LocalDate, upcomingDays: Int, category: String?, onlyAttention: Boolean
+): ExpiryReport {
+    val overviews = listDocuments(documents, today, upcomingDays, category, onlyAttention)
     val counts = overviews.groupingBy { it.status }.eachCount()
     return ExpiryReport(
         total = overviews.size,
@@ -210,7 +215,7 @@ fun buildReport(documents: List<Document>, today: LocalDate, upcomingDays: Int =
         dueToday = counts[ExpiryStatus.VENCE_HOJE] ?: 0,
         upcoming = counts[ExpiryStatus.PROXIMO] ?: 0,
         valid = counts[ExpiryStatus.EM_DIA] ?: 0,
-        byCategory = documents.groupingBy { it.category }.eachCount().toSortedMap()
+        byCategory = overviews.groupingBy { it.document.category }.eachCount().toSortedMap()
     )
 }
 
@@ -279,12 +284,6 @@ private fun renderCalendar(documents: List<Document>, today: LocalDate, includeN
 }
 
 private fun parseDay(value: String): LocalDate = LocalDate.parse(value)
-
-private fun optionalDays(args: Array<String>, index: Int): Int {
-    if (args.size == index) return 30
-    require(args.size == index + 2 && args[index] == "--dias") { "Use --dias N" }
-    return args[index + 1].toInt().also { require(it in 0..3650) }
-}
 
 private data class QueryOptions(
     val days: Int = 30, val category: String? = null, val onlyAttention: Boolean = false,
@@ -371,8 +370,12 @@ fun executeCommand(args: Array<String>): String {
             }).joinToString("\n", postfix = "\n")
         }
         "relatorio" -> {
-            require(args.size >= 3) { "Uso: relatorio DATA arquivo.tsv [--dias N]" }
-            val report = buildReport(readDocuments(File(args[2])), parseDay(args[1]), optionalDays(args, 3))
+            require(args.size >= 3) { "Uso: relatorio DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao]" }
+            val today = parseDay(args[1])
+            val options = queryOptions(args, 3)
+            val report = buildReport(
+                readDocuments(File(args[2])), today, options.days, options.category, options.onlyAttention
+            )
             buildString {
                 appendLine("Total: ${report.total}")
                 appendLine("Vencidos: ${report.expired}")

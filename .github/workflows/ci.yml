@@ -53,3 +53,41 @@ jobs:
               assert "SUMMARY:Limite" in filtered.stdout and "SUMMARY:Fora" not in filtered.stdout
           print("4 cenários CLI OK")
           PY
+      - name: Verificar relatório seletivo na CLI
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess, tempfile
+
+          with tempfile.TemporaryDirectory() as tmp:
+              path = Path(tmp) / "ficticio.tsv"
+              path.write_text(
+                  "titulo\tvalidade\tcategoria\tnotas\tlembrete_dias\n"
+                  "Passado\t2026-12-30\tAlfa\t\t0\n"
+                  "Hoje\t2026-12-31\tAlfa\t\t0\n"
+                  "Limite\t2027-01-07\tAlfa\t\t0\n"
+                  "Fora\t2027-01-08\tAlfa\t\t0\n"
+                  "Outro\t2026-12-31\tBeta\t\t0\n", encoding="utf-8")
+              original = path.read_bytes()
+
+              def report(*flags):
+                  return subprocess.run(["java", "-jar", "app.jar", "relatorio", "2026-12-31",
+                                         str(path), *flags], capture_output=True, text=True, timeout=20)
+
+              def check(flags, counts, categories):
+                  result = report(*flags)
+                  assert result.returncode == 0, result.stderr
+                  labels = ["Total", "Vencidos", "Vencem hoje", "Próximos", "Em dia"]
+                  assert result.stdout.splitlines() == [
+                      f"{label}: {count}" for label, count in zip(labels, counts)
+                  ] + categories, result.stdout
+
+              check(("--dias", "7"), (5, 1, 2, 1, 1), ["Alfa: 4", "Beta: 1"])
+              check(("--categoria", "aLfA", "--dias", "7"), (4, 1, 1, 1, 1), ["Alfa: 4"])
+              check(("--atencao", "--dias", "7"), (4, 1, 2, 1, 0), ["Alfa: 3", "Beta: 1"])
+              check(("--atencao", "--categoria", "ALFA", "--dias", "7"), (3, 1, 1, 1, 0), ["Alfa: 3"])
+              check(("--categoria", "Ausente"), (0, 0, 0, 0, 0), [])
+              invalid = report("--sem-notas")
+              assert invalid.returncode == 2 and not invalid.stdout
+              assert path.read_bytes() == original
+          PY

@@ -2,6 +2,7 @@ import java.io.File
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.time.LocalDate
+import java.util.UUID
 
 /** Dependency-free executable regression suite, invoked through --self-test. */
 object DocumentTests {
@@ -248,6 +249,34 @@ object DocumentTests {
         }
     }
 
+    private fun testCalendarKeepsDistinctIdsForTitlesAndCategoriesWithPipes() {
+        val input = Files.createTempFile("documentos-uid-", ".tsv")
+        try {
+            val first = Document("Documento", today, "2027-01-01|Pessoal", "Nota fictícia")
+            val second = Document("Documento|2026-12-31", today.plusDays(1), "Pessoal")
+            val regular = Document("Documento comum", today, "Geral")
+            saveDocuments(input.toFile(), listOf(first, second, regular))
+            val original = Files.readAllBytes(input)
+            fun export(vararg flags: String) =
+                executeCommand(arrayOf("calendario", today.toString(), input.toString(), *flags))
+            fun ids(ics: String) = ics.lineSequence().filter { it.startsWith("UID:") }.toList()
+
+            val all = ids(export())
+            assertEquals(3, all.size)
+            assertEquals(3, all.distinct().size)
+            val selected = ids(export("--categoria", first.category, "--sem-notas")).single()
+            assertThat(selected in all, "Exportação seletiva mantém o mesmo UID")
+            assertEquals(selected, ids(export("--categoria", first.category)).single())
+            assertThat(selected != ids(export("--categoria", second.category)).single(),
+                "Cada documento conserva seu próprio UID quando exportado sozinho")
+            val legacyId = UUID.nameUUIDFromBytes("Documento comum|2026-12-31".toByteArray(StandardCharsets.UTF_8))
+            assertEquals("UID:$legacyId@documentos-validade.local", ids(export("--categoria", regular.category)).single())
+            assertThat(original.contentEquals(Files.readAllBytes(input)), "Exportação não altera o TSV")
+        } finally {
+            Files.deleteIfExists(input)
+        }
+    }
+
     private fun testCalendarFileOutput() {
         val directory = Files.createTempDirectory("documentos-ics-")
         val input = directory.resolve("origem.tsv")
@@ -301,6 +330,7 @@ object DocumentTests {
         testListFilters()
         testCalendarFilters()
         testCalendarFileOutput()
+        testCalendarKeepsDistinctIdsForTitlesAndCategoriesWithPipes()
         println("$checks verificações aprovadas")
     }
 }

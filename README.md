@@ -67,6 +67,14 @@ o TSV como destino. Veja os [critérios da gravação](docs/specs/002-gravar-cal
 
 **Importante:** os comandos de edição modificam o TSV informado. Faça backup dos dados reais antes de editar. As datas são ISO 8601 (AAAA-MM-DD). Os argumentos de texto com espaços devem ser colocados entre aspas.
 
+### Identificadores dos eventos
+
+Documentos com `|` no título ou na categoria recebem agora identificadores
+distintos, sem misturar campos. Se você já importou um calendário com esses
+documentos, o aplicativo de calendário pode mostrar o evento antigo e o novo.
+Os identificadores dos demais documentos não mudam. Filtrar a exportação ou
+omitir notas não muda os identificadores dos eventos selecionados.
+
 ## Formato de arquivo
 
 Formato legado:

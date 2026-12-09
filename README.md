@@ -93,6 +93,10 @@ CNH	2027-01-15	Pessoal	Renovar	30
 
 Títulos são únicos por combinação de nome (ignorando maiúsculas/minúsculas) e validade. Caracteres de tabulação e quebras de linha são rejeitados nos campos de texto. Limites: título 80 caracteres, categoria 40, notas 200, antecedência 0–365 dias e até 10.000 registros.
 
+`lembrete_dias` deve ser um inteiro de 0 a 365 no formato estendido.
+Um valor que não pode ser interpretado como inteiro é indicado pela
+linha e pelo campo, sem mostrar o conteúdo da célula.
+
 ## Organização
 
 - Main.kt: regras de negócio, leitura/gravação TSV, CLI e geração iCalendar.

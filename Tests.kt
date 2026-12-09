@@ -74,7 +74,16 @@ object DocumentTests {
         assertEquals("Linha 2: Validade inválida; use AAAA-MM-DD", invalidExtendedDate?.message)
         assertFails { parseDocuments("titulo\tvalidade\nCNH\t2026-12-31\textra\n") }
         assertFails { parseDocuments("titulo\tvalidade\nCNH\t2026-12-31\ncnH\t2026-12-31\n") }
-        assertFails { parseDocuments("titulo\tvalidade\tcategoria\tnotas\tlembrete_dias\nCNH\t2026-12-31\tGeral\t\tfoo\n") }
+        for (invalidReminder in listOf("TEXTO-FICTICIO", "9999999999999999999", "")) {
+            val invalid = runCatching {
+                parseDocuments(
+                    "titulo\tvalidade\tcategoria\tnotas\tlembrete_dias\n" +
+                        "Primeira ficha\t2026-12-31\tGeral\t\t0\n" +
+                        "Segunda ficha\t2026-12-31\tGeral\t\t$invalidReminder\n"
+                )
+            }.exceptionOrNull()
+            assertEquals("Linha 3: Lembrete inválido (lembrete_dias); use um inteiro de 0 a 365", invalid?.message)
+        }
         assertFails { serializeDocuments(listOf(Document("A", today), Document("a", today))) }
         assertFails { parseDocuments("x".repeat(2_000_001)) }
         val largeCollection = (1..10_000).map { Document("D$it", today, notes = "x".repeat(200)) }

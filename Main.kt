@@ -80,7 +80,10 @@ fun parseDocuments(tsv: String): List<Document> {
                 date = LocalDate.parse(cells[1]),
                 category = if (cells.size == 5) cells[2] else "Geral",
                 notes = if (cells.size == 5) cells[3] else "",
-                reminderDays = if (cells.size == 5) cells[4].toInt() else 0
+                reminderDays = if (cells.size == 5) {
+                    cells[4].toIntOrNull()
+                        ?: throw IllegalArgumentException("Lembrete inválido (lembrete_dias); use um inteiro de 0 a 365")
+                } else 0
             ).validated()
         } catch (error: DateTimeParseException) {
             throw IllegalArgumentException("Linha ${index + 2}: Validade inválida; use AAAA-MM-DD", error)

@@ -227,6 +227,29 @@ object DocumentTests {
         }
     }
 
+    private fun testReportGroupsCategoryCapitalization() {
+        val path = Files.createTempFile("documentos-categorias-", ".tsv")
+        try {
+            val documents = listOf(
+                Document("Registro B", today.plusDays(1), "PESSOAL"),
+                Document("Registro C", today, "Trabalho"),
+                Document("Registro A", today.minusDays(1), "Pessoal")
+            )
+            saveDocuments(path.toFile(), documents)
+            val original = Files.readAllBytes(path)
+            fun report(vararg flags: String) =
+                executeCommand(arrayOf("relatorio", today.toString(), path.toString(), *flags))
+                    .trimEnd().lines()
+            assertEquals(listOf("Total: 2", "Vencidos: 1", "Vencem hoje: 0",
+                "Próximos: 1", "Em dia: 0", "Pessoal: 2"), report("--categoria", "peSSOal"))
+            assertEquals(listOf("Pessoal: 2", "Trabalho: 1"), report().drop(5))
+            assertEquals(mapOf("Pessoal" to 2, "Trabalho" to 1), buildReport(documents, today).byCategory)
+            assertThat(original.contentEquals(Files.readAllBytes(path)), "Relatório não altera o TSV")
+        } finally {
+            Files.deleteIfExists(path)
+        }
+    }
+
     private fun testCalendarFilters() {
         val path = Files.createTempFile("documentos-exportacao-", ".tsv")
         try {
@@ -337,6 +360,7 @@ object DocumentTests {
         testCalendar()
         testPersistenceAndCli()
         testListFilters()
+        testReportGroupsCategoryCapitalization()
         testCalendarFilters()
         testCalendarFileOutput()
         testCalendarKeepsDistinctIdsForTitlesAndCategoriesWithPipes()

@@ -15,6 +15,7 @@ import java.util.UUID
 private const val MAX_DOCUMENTS = 10_000
 private const val MAX_FILE_BYTES = 2_000_000L
 private const val HEADER = "titulo\tvalidade\tcategoria\tnotas\tlembrete_dias"
+private val CATEGORY_ORDER = String.CASE_INSENSITIVE_ORDER
 
 /** A due date and its optional grouping, notes and advance reminder. */
 data class Document(
@@ -188,7 +189,7 @@ fun listDocuments(
     validateCollection(documents)
     require(upcomingDays in 0..3650) { "Janela de dias inválida" }
     return documents.asSequence()
-        .filter { category == null || it.category.equals(category, ignoreCase = true) }
+        .filter { category == null || CATEGORY_ORDER.compare(it.category, category) == 0 }
         .map { classifyDocument(it, today, upcomingDays) }
         .filter { !onlyAttention || it.status != ExpiryStatus.EM_DIA }
         .sortedWith(compareBy<DocumentOverview> { it.document.date }.thenBy { it.document.title })
@@ -212,13 +213,18 @@ private fun buildReport(
 ): ExpiryReport {
     val overviews = listDocuments(documents, today, upcomingDays, category, onlyAttention)
     val counts = overviews.groupingBy { it.status }.eachCount()
+    val categoryCounts = sortedMapOf<String, Int>(CATEGORY_ORDER)
+    for ((document) in overviews) {
+        val name = document.category
+        categoryCounts[name] = categoryCounts.getOrDefault(name, 0) + 1
+    }
     return ExpiryReport(
         total = overviews.size,
         expired = counts[ExpiryStatus.VENCIDO] ?: 0,
         dueToday = counts[ExpiryStatus.VENCE_HOJE] ?: 0,
         upcoming = counts[ExpiryStatus.PROXIMO] ?: 0,
         valid = counts[ExpiryStatus.EM_DIA] ?: 0,
-        byCategory = overviews.groupingBy { it.document.category }.eachCount().toSortedMap()
+        byCategory = categoryCounts.toSortedMap()
     )
 }
 

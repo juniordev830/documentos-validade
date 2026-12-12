@@ -51,7 +51,10 @@ java -jar app.jar remover meus-documentos.tsv "CNH" 2027-02-01
 Na listagem, `--categoria NOME` procura uma categoria exata sem distinguir maiúsculas de minúsculas. `--atencao` mostra vencidos, vencimentos na data de consulta e os próximos dentro de `--dias` (30 por padrão). Os filtros podem ser combinados em qualquer ordem e não alteram o TSV.
 
 O comando `relatorio` aceita os mesmos filtros de `listar`. Os totais por
-situação e categoria refletem apenas os documentos selecionados.
+situação e categoria refletem apenas os documentos selecionados. Categorias
+que diferem só por maiúsculas e minúsculas, como `Pessoal` e `PESSOAL`, somam
+em uma linha, com a grafia do primeiro documento dessa categoria na ordem de
+listagem (validade, depois título). O TSV não é modificado.
 
 A exportação explícita com `calendario` aceita os mesmos filtros de
 `listar`. Use `--sem-notas` para omitir as notas do .ics mantendo os

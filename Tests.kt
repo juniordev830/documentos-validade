@@ -141,6 +141,10 @@ object DocumentTests {
         assertThat(ics.contains("TRIGGER:-P7D"), "Lembrete em dias")
         assertThat(ics.contains("CATEGORIES:Pessoal"), "Categoria no calendário")
         assertEquals(ics, calendar(fixture(), today))
+        assertThat(calendar(fixture(), LocalDate.of(1, 1, 1)).contains("DTSTAMP:00010101T000000Z"), "Primeiro ano válido")
+        assertThat(calendar(fixture(), LocalDate.of(9999, 12, 31)).contains("DTSTAMP:99991231T000000Z"), "Último ano válido")
+        assertFails { calendar(fixture(), LocalDate.of(0, 1, 1)) }
+        assertFails { calendar(fixture(), LocalDate.of(10_000, 1, 1)) }
         assertThat(calendar(emptyList(), today).contains("END:VCALENDAR"), "Calendário vazio")
         assertEquals("a\\\\b\\;c\\,d\\ne", escapeIcs("a\\b;c,d\ne"))
         val long = "Título" + "á".repeat(70)
@@ -327,6 +331,15 @@ object DocumentTests {
             assertThat(generated.endsWith("END:VCALENDAR\r\n"), "Preserva CRLF")
             assertThat(!generated.contains("urgente"), "Filtro também vale no arquivo")
             assertEquals(original, Files.readAllBytes(input).toList())
+
+            for (invalidDay in listOf("0000-01-01", "+10000-01-01")) {
+                assertFails {
+                    executeCommand(arrayOf("calendario", invalidDay, input.toString(), "--saida", output.toString()))
+                }
+                assertFails { executeCommand(arrayOf(invalidDay, input.toString())) }
+                assertEquals(generated, Files.readString(output))
+                assertEquals(original, Files.readAllBytes(input).toList())
+            }
 
             assertFails { export("--saida") }
             assertFails { export("--saida", " ") }

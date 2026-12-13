@@ -289,6 +289,9 @@ private fun calendarUidKey(document: Document): String {
 }
 
 private fun renderCalendar(documents: List<Document>, today: LocalDate, includeNotes: Boolean): String {
+    require(today.year in 1..9999) {
+        "Ano da data de referência do calendário deve estar entre 0001 e 9999"
+    }
     validateCollection(documents)
     val fmt = DateTimeFormatter.BASIC_ISO_DATE
     val lines = mutableListOf(

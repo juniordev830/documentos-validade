@@ -81,7 +81,9 @@ A exportação explícita com `calendario` aceita os mesmos filtros de
 `listar`. Use `--sem-notas` para omitir as notas do .ics mantendo os
 lembretes. Títulos e categorias continuam no arquivo; confira-os antes
 de compartilhar. Sem opções, a exportação continua completa e
-compatível com o comando antigo. Veja a
+compatível com o comando antigo. A data de referência do calendário deve ter
+ano de 0001 a 9999; fora dessa faixa, o programa recusa a exportação sem
+substituir um arquivo existente. Veja a
 [especificação](docs/specs/001-calendario-seletivo.md).
 
 Prefira `--saida destino.ics` a redirecionar a saída com `>` quando quiser

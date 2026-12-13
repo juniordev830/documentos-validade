@@ -50,6 +50,18 @@ java -jar app.jar remover meus-documentos.tsv "CNH" 2027-02-01
 
 Na listagem, `--categoria NOME` procura uma categoria exata sem distinguir maiúsculas de minúsculas. `--atencao` mostra vencidos, vencimentos na data de consulta e os próximos dentro de `--dias` (30 por padrão). Os filtros podem ser combinados em qualquer ordem e não alteram o TSV.
 
+Use `--lembrete-ativo` em `listar`, `relatorio` ou `calendario` para ver
+documentos cujo período de lembrete individual já começou. Ele inclui do
+primeiro dia do lembrete até o vencimento, ambos inclusive; exclui documentos
+vencidos e os que têm antecedência zero (sem alarme). A janela geral
+`--dias` ainda controla a classificação. Se combinar com `--atencao`,
+o documento precisa atender aos dois filtros. A consulta não envia lembretes.
+
+~~~sh
+java -jar app.jar adicionar exemplo-lembretes.tsv "Documento fictício" 2027-01-10 "Equipe" "" 10
+java -jar app.jar listar 2026-12-31 exemplo-lembretes.tsv --lembrete-ativo
+~~~
+
 O comando `relatorio` aceita os mesmos filtros de `listar`. Os totais por
 situação e categoria refletem apenas os documentos selecionados. Categorias
 que diferem só por maiúsculas e minúsculas, como `Pessoal` e `PESSOAL`, somam

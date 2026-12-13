@@ -184,7 +184,7 @@ fun classifyDocument(document: Document, today: LocalDate, upcomingDays: Int = 3
 
 fun listDocuments(
     documents: List<Document>, today: LocalDate, upcomingDays: Int = 30,
-    category: String? = null, onlyAttention: Boolean = false
+    category: String? = null, onlyAttention: Boolean = false, onlyActiveReminders: Boolean = false
 ): List<DocumentOverview> {
     validateCollection(documents)
     require(upcomingDays in 0..3650) { "Janela de dias inválida" }
@@ -192,6 +192,10 @@ fun listDocuments(
         .filter { category == null || CATEGORY_ORDER.compare(it.category, category) == 0 }
         .map { classifyDocument(it, today, upcomingDays) }
         .filter { !onlyAttention || it.status != ExpiryStatus.EM_DIA }
+        .filter {
+            !onlyActiveReminders || (it.document.reminderDays > 0 &&
+                it.daysRemaining in 0L..it.document.reminderDays.toLong())
+        }
         .sortedWith(compareBy<DocumentOverview> { it.document.date }.thenBy { it.document.title })
         .toList()
 }
@@ -206,12 +210,13 @@ data class ExpiryReport(
 )
 
 fun buildReport(documents: List<Document>, today: LocalDate, upcomingDays: Int = 30): ExpiryReport =
-    buildReport(documents, today, upcomingDays, category = null, onlyAttention = false)
+    buildReport(documents, today, upcomingDays, category = null, onlyAttention = false, onlyActiveReminders = false)
 
 private fun buildReport(
-    documents: List<Document>, today: LocalDate, upcomingDays: Int, category: String?, onlyAttention: Boolean
+    documents: List<Document>, today: LocalDate, upcomingDays: Int, category: String?,
+    onlyAttention: Boolean, onlyActiveReminders: Boolean
 ): ExpiryReport {
-    val overviews = listDocuments(documents, today, upcomingDays, category, onlyAttention)
+    val overviews = listDocuments(documents, today, upcomingDays, category, onlyAttention, onlyActiveReminders)
     val counts = overviews.groupingBy { it.status }.eachCount()
     val categoryCounts = sortedMapOf<String, Int>(CATEGORY_ORDER)
     for ((document) in overviews) {
@@ -306,7 +311,7 @@ private fun parseDay(value: String): LocalDate = LocalDate.parse(value)
 
 private data class QueryOptions(
     val days: Int = 30, val category: String? = null, val onlyAttention: Boolean = false,
-    val omitNotes: Boolean = false, val outputFile: File? = null
+    val onlyActiveReminders: Boolean = false, val omitNotes: Boolean = false, val outputFile: File? = null
 )
 
 private fun queryOptions(args: Array<String>, start: Int, export: Boolean = false): QueryOptions {
@@ -329,6 +334,7 @@ private fun queryOptions(args: Array<String>, start: Int, export: Boolean = fals
                 options = options.copy(category = name)
             }
             "--atencao" -> options = options.copy(onlyAttention = true)
+            "--lembrete-ativo" -> options = options.copy(onlyActiveReminders = true)
             "--sem-notas" -> {
                 require(export) { "A opção --sem-notas é exclusiva de calendario" }
                 options = options.copy(omitNotes = true)
@@ -363,13 +369,14 @@ fun executeCommand(args: Array<String>): String {
     return when (args[0]) {
         "calendario" -> {
             require(args.size >= 3) {
-                "Uso: calendario DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao] [--sem-notas] [--saida arquivo.ics]"
+                "Uso: calendario DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao] [--lembrete-ativo] [--sem-notas] [--saida arquivo.ics]"
             }
             val today = parseDay(args[1])
             val options = queryOptions(args, 3, export = true)
             val input = File(args[2])
             val selected = listDocuments(
-                readDocuments(input), today, options.days, options.category, options.onlyAttention
+                readDocuments(input), today, options.days, options.category, options.onlyAttention,
+                options.onlyActiveReminders
             ).map { it.document }
             val content = renderCalendar(selected, today, includeNotes = !options.omitNotes)
             if (options.outputFile == null) content else {
@@ -378,22 +385,24 @@ fun executeCommand(args: Array<String>): String {
             }
         }
         "listar" -> {
-            require(args.size >= 3) { "Uso: listar DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao]" }
+            require(args.size >= 3) { "Uso: listar DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao] [--lembrete-ativo]" }
             val today = parseDay(args[1])
             val options = queryOptions(args, 3)
             val rows = listDocuments(
-                readDocuments(File(args[2])), today, options.days, options.category, options.onlyAttention
+                readDocuments(File(args[2])), today, options.days, options.category, options.onlyAttention,
+                options.onlyActiveReminders
             )
             (listOf("titulo\tvalidade\tcategoria\tdias_restantes\tstatus") + rows.map {
                 "${it.document.title}\t${it.document.date}\t${it.document.category}\t${it.daysRemaining}\t${it.status}"
             }).joinToString("\n", postfix = "\n")
         }
         "relatorio" -> {
-            require(args.size >= 3) { "Uso: relatorio DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao]" }
+            require(args.size >= 3) { "Uso: relatorio DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao] [--lembrete-ativo]" }
             val today = parseDay(args[1])
             val options = queryOptions(args, 3)
             val report = buildReport(
-                readDocuments(File(args[2])), today, options.days, options.category, options.onlyAttention
+                readDocuments(File(args[2])), today, options.days, options.category, options.onlyAttention,
+                options.onlyActiveReminders
             )
             buildString {
                 appendLine("Total: ${report.total}")

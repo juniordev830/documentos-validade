@@ -352,6 +352,39 @@ object DocumentTests {
         }
     }
 
+    private fun testActiveReminderFilters() {
+        val path = Files.createTempFile("documentos-lembretes-", ".tsv")
+        try {
+            saveDocuments(path.toFile(), listOf(
+                Document("Vencido", LocalDate.parse("2026-12-30"), "Equipe", "", 10),
+                Document("Hoje", LocalDate.parse("2026-12-31"), "Equipe", "", 1),
+                Document("Sem alarme", LocalDate.parse("2026-12-31"), "Equipe"),
+                Document("Limite", LocalDate.parse("2027-01-10"), "Equipe", "Nota", 10),
+                Document("Fora", LocalDate.parse("2027-01-11"), "Equipe", "", 10),
+                Document("Outra", LocalDate.parse("2027-01-01"), "Pessoal", "", 2)
+            ))
+            val original = Files.readString(path)
+            fun query(command: String, vararg flags: String) =
+                executeCommand(arrayOf(command, "2026-12-31", path.toString(), "--lembrete-ativo", *flags))
+            val rows = query("listar", "--dias", "1", "--categoria", "eQuIpE").trimEnd().lines()
+            assertEquals(listOf("Hoje", "Limite"), rows.drop(1).map { it.substringBefore('\t') })
+            assertThat(rows.last().endsWith("\tEM_DIA"), "A janela de status não muda")
+            val report = query("relatorio", "--categoria", "Equipe")
+            assertEquals("Total: 2", report.lineSequence().first())
+            assertThat(report.contains("Equipe: 2"), "Relatório contabiliza só os selecionados")
+            val ics = query("calendario", "--categoria", "Equipe", "--sem-notas")
+            assertEquals(listOf("SUMMARY:Hoje", "SUMMARY:Limite"),
+                ics.lineSequence().filter { it.startsWith("SUMMARY:") }.toList())
+            assertThat(!ics.contains("Nota"), "Opção de privacidade permanece")
+            assertEquals("Total: 1", query("relatorio", "--categoria", "Equipe", "--dias", "1", "--atencao")
+                .lineSequence().first())
+            assertFails { query("listar", "--lembrete-ativo") }
+            assertEquals(original, Files.readString(path))
+        } finally {
+            Files.deleteIfExists(path)
+        }
+    }
+
     fun runAll() {
         testValidation()
         testTsv()
@@ -361,6 +394,7 @@ object DocumentTests {
         testPersistenceAndCli()
         testListFilters()
         testReportGroupsCategoryCapitalization()
+        testActiveReminderFilters()
         testCalendarFilters()
         testCalendarFileOutput()
         testCalendarKeepsDistinctIdsForTitlesAndCategoriesWithPipes()

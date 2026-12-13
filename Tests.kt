@@ -385,6 +385,40 @@ object DocumentTests {
         }
     }
 
+    private fun testExpiryDateRange() {
+        val path = Files.createTempFile("documentos-validade-periodo-", ".tsv")
+        try {
+            saveDocuments(path.toFile(), fixture())
+            val original = Files.readString(path)
+            fun query(command: String, vararg flags: String) =
+                executeCommand(arrayOf(command, "2026-12-31", path.toString(), *flags))
+            val range = arrayOf("--validade-entre", "2026-12-30", "2027-01-10")
+            val rows = query("listar", *range, "--categoria", "pessoal").trimEnd().lines().drop(1)
+            assertEquals(listOf("CNH; renovar", "Passaporte"), rows.map { it.substringBefore('\t') })
+            assertEquals("Total: 3", query("relatorio", *range).lineSequence().first())
+            assertEquals("Total: 2", query("relatorio", *range, "--atencao", "--dias", "1")
+                .lineSequence().first())
+            val allCalendar = query("calendario")
+            val selectedCalendar = query("calendario", *range, "--sem-notas")
+            fun uids(calendar: String) = calendar.lineSequence().filter { it.startsWith("UID:") }.toList()
+            assertEquals(4, uids(allCalendar).size)
+            assertEquals(uids(allCalendar).take(3), uids(selectedCalendar))
+            assertThat(!selectedCalendar.contains("urgente"), "Mantém privacidade do calendário")
+            val exact = arrayOf("--validade-entre", "2026-12-31", "2026-12-31")
+            assertEquals("Total: 1", query("relatorio", *exact, "--lembrete-ativo").lineSequence().first())
+            assertEquals("Total: 0", query("relatorio", "--validade-entre", "2026-01-01", "2026-01-03")
+                .lineSequence().first())
+            assertFails { query("listar", "--validade-entre") }
+            assertFails { query("listar", "--validade-entre", "2026-01-01") }
+            assertFails { query("listar", "--validade-entre", "2026-02-30", "2027-01-10") }
+            assertFails { query("relatorio", "--validade-entre", "2027-01-10", "2026-12-31") }
+            assertFails { query("calendario", *range, *range) }
+            assertEquals(original, Files.readString(path))
+        } finally {
+            Files.deleteIfExists(path)
+        }
+    }
+
     fun runAll() {
         testValidation()
         testTsv()
@@ -395,6 +429,7 @@ object DocumentTests {
         testListFilters()
         testReportGroupsCategoryCapitalization()
         testActiveReminderFilters()
+        testExpiryDateRange()
         testCalendarFilters()
         testCalendarFileOutput()
         testCalendarKeepsDistinctIdsForTitlesAndCategoriesWithPipes()

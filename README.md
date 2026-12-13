@@ -62,6 +62,15 @@ java -jar app.jar adicionar exemplo-lembretes.tsv "Documento fictício" 2027-01-
 java -jar app.jar listar 2026-12-31 exemplo-lembretes.tsv --lembrete-ativo
 ~~~
 
+Use `--validade-entre INÍCIO FIM`, nos comandos `listar`, `relatorio` e
+`calendario`, para selecionar vencimentos em um período. As duas datas
+(`AAAA-MM-DD`) são incluídas e podem ser iguais. A data de consulta
+continua definindo o status e o lembrete, independentemente do período.
+
+```sh
+java -jar app.jar listar 2026-11-08 examples/documentos.tsv --validade-entre 2026-11-01 2026-11-30
+```
+
 O comando `relatorio` aceita os mesmos filtros de `listar`. Os totais por
 situação e categoria refletem apenas os documentos selecionados. Categorias
 que diferem só por maiúsculas e minúsculas, como `Pessoal` e `PESSOAL`, somam

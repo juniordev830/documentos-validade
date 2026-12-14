@@ -67,6 +67,11 @@ Use `--validade-entre INÍCIO FIM`, nos comandos `listar`, `relatorio` e
 (`AAAA-MM-DD`) são incluídas e podem ser iguais. A data de consulta
 continua definindo o status e o lembrete, independentemente do período.
 
+`listar`, `relatorio` e `calendario` aceitam `--status vencido|vence-hoje|proximo|em-dia`
+para selecionar uma situação exata. A situação usa a data de referência do
+comando e a janela de `--dias`; outros filtros continuam sendo aplicados em
+conjunto. A exportação e os formatos de saída não mudam.
+
 ```sh
 java -jar app.jar listar 2026-11-08 examples/documentos.tsv --validade-entre 2026-11-01 2026-11-30
 ```

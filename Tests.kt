@@ -442,6 +442,28 @@ object DocumentTests {
         assertEquals(2, parseDocuments("titulo\tvalidade\nA\t2027-01-01\na\t2027-01-02\n").size)
     }
 
+    private fun testExactStatusFilters() {
+        val path = Files.createTempFile("documentos-status", ".tsv")
+        try {
+            val original = "titulo\tvalidade\nAntigo\t2026-12-30\nHoje\t2026-12-31\nLimite\t2027-01-07\nFora\t2027-01-08\n"
+            Files.writeString(path, original)
+            fun query(command: String, vararg options: String) =
+                executeCommand(arrayOf(command, "2026-12-31", path.toString(), *options))
+
+            assertEquals(listOf("Limite"), query("listar", "--dias", "7", "--status", "proximo")
+                .lineSequence().drop(1).filter { it.isNotEmpty() }.map { it.substringBefore('\t') }.toList())
+            assertEquals("Total: 1", query("relatorio", "--dias", "7", "--status", "em-dia").lineSequence().first())
+            assertEquals("Total: 0", query("relatorio", "--dias", "7", "--status", "em-dia", "--atencao").lineSequence().first())
+            val selected = query("calendario", "--status", "vence-hoje", "--sem-notas")
+            assertEquals(listOf("SUMMARY:Hoje"), selected.lineSequence().filter { it.startsWith("SUMMARY:") }.toList())
+            assertFails { query("listar", "--status", "invalido") }
+            assertFails { query("listar", "--status", "vencido", "--status", "vence-hoje") }
+            assertEquals(original, Files.readString(path))
+        } finally {
+            Files.deleteIfExists(path)
+        }
+    }
+
     fun runAll() {
         testValidation()
         testTsv()
@@ -454,6 +476,7 @@ object DocumentTests {
         testReportGroupsCategoryCapitalization()
         testActiveReminderFilters()
         testExpiryDateRange()
+        testExactStatusFilters()
         testCalendarFilters()
         testCalendarFileOutput()
         testCalendarKeepsDistinctIdsForTitlesAndCategoriesWithPipes()

@@ -64,7 +64,8 @@ fun parseDocuments(tsv: String): List<Document> {
         .toList()
     // A final line break is normal; blank rows within the TSV are malformed.
     val lines = if (rawLines.lastOrNull() == "") rawLines.dropLast(1) else rawLines
-    require(lines.none { it.isBlank() }) { "Linha TSV em branco" }
+    val blankIndex = lines.indexOfFirst { it.isBlank() }
+    require(blankIndex == -1) { "Linha ${blankIndex + 1}: Linha TSV em branco" }
     require(lines.isNotEmpty()) { "Arquivo TSV vazio" }
     val header = lines.first().split('\t')
     require(header == listOf("titulo", "validade") ||
@@ -92,7 +93,14 @@ fun parseDocuments(tsv: String): List<Document> {
             throw IllegalArgumentException("Linha ${index + 2}: ${error.message}", error)
         }
     }
-    return validateCollection(documents)
+    // Keep the source row for each validated entry's title/date key.
+    val firstLineByKey = mutableMapOf<String, Int>()
+    documents.forEachIndexed { index, document ->
+        val line = index + 2
+        val previous = firstLineByKey.putIfAbsent(documentKey(document), line)
+        require(previous == null) { "Linha $line: documento duplicado (primeira ocorrência na linha $previous)" }
+    }
+    return documents
 }
 
 fun serializeDocuments(documents: List<Document>): String {

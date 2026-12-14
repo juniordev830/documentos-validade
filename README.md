@@ -121,7 +121,10 @@ Títulos são únicos por combinação de nome (ignorando maiúsculas/minúscula
 
 `lembrete_dias` deve ser um inteiro de 0 a 365 no formato estendido.
 Um valor que não pode ser interpretado como inteiro é indicado pela
-linha e pelo campo, sem mostrar o conteúdo da célula.
+linha e pelo campo, sem mostrar o conteúdo da célula. Linhas em branco no
+arquivo e documentos duplicados também indicam o número da linha, contando
+o cabeçalho como linha 1. Para duplicatas, o erro informa também a linha da
+primeira ocorrência, sem imprimir o título.
 
 ## Organização
 

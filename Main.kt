@@ -334,10 +334,11 @@ private fun parseDay(value: String): LocalDate = LocalDate.parse(value)
 private data class QueryOptions(
     val days: Int = 30, val category: String? = null, val onlyAttention: Boolean = false,
     val onlyActiveReminders: Boolean = false, val omitNotes: Boolean = false, val outputFile: File? = null,
-    val expiryRange: ClosedRange<LocalDate>? = null, val status: ExpiryStatus? = null
+    val expiryRange: ClosedRange<LocalDate>? = null, val status: ExpiryStatus? = null,
+    val omitCategories: Boolean = false
 )
 
-private fun queryOptions(args: Array<String>, start: Int, export: Boolean = false): QueryOptions {
+private fun queryOptions(args: Array<String>, start: Int, export: Boolean = false, report: Boolean = false): QueryOptions {
     var options = QueryOptions()
     var index = start
     val seen = mutableSetOf<String>()
@@ -373,6 +374,10 @@ private fun queryOptions(args: Array<String>, start: Int, export: Boolean = fals
                 val endDate = parseRangeDay(args.getOrNull(index++))
                 require(startDate <= endDate) { "A data inicial não pode ser posterior à final" }
                 options = options.copy(expiryRange = startDate..endDate)
+            }
+            "--sem-categorias" -> {
+                require(report) { "A opção --sem-categorias é exclusiva de relatorio" }
+                options = options.copy(omitCategories = true)
             }
             "--sem-notas" -> {
                 require(export) { "A opção --sem-notas é exclusiva de calendario" }
@@ -444,9 +449,9 @@ fun executeCommand(args: Array<String>): String {
             }).joinToString("\n", postfix = "\n")
         }
         "relatorio" -> {
-            require(args.size >= 3) { "Uso: relatorio DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao] [--lembrete-ativo] [--validade-entre INÍCIO FIM] [--status SITUAÇÃO]" }
+            require(args.size >= 3) { "Uso: relatorio DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao] [--lembrete-ativo] [--validade-entre INÍCIO FIM] [--status SITUAÇÃO] [--sem-categorias]" }
             val today = parseDay(args[1])
-            val options = queryOptions(args, 3)
+            val options = queryOptions(args, 3, report = true)
             val report = buildReport(
                 readDocuments(File(args[2])), today, options.days, options.category, options.onlyAttention,
                 options.onlyActiveReminders, options.expiryRange, options.status
@@ -457,7 +462,7 @@ fun executeCommand(args: Array<String>): String {
                 appendLine("Vencem hoje: ${report.dueToday}")
                 appendLine("Próximos: ${report.upcoming}")
                 appendLine("Em dia: ${report.valid}")
-                report.byCategory.forEach { (category, count) -> appendLine("$category: $count") }
+                if (!options.omitCategories) report.byCategory.forEach { (category, count) -> appendLine("$category: $count") }
             }
         }
         "adicionar" -> {

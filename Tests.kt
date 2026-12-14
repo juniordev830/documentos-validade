@@ -453,6 +453,11 @@ object DocumentTests {
             assertEquals(listOf("Limite"), query("listar", "--dias", "7", "--status", "proximo")
                 .lineSequence().drop(1).filter { it.isNotEmpty() }.map { it.substringBefore('\t') }.toList())
             assertEquals("Total: 1", query("relatorio", "--dias", "7", "--status", "em-dia").lineSequence().first())
+            assertEquals(listOf("Total: 1", "Vencidos: 0", "Vencem hoje: 1", "Próximos: 0", "Em dia: 0"),
+                query("relatorio", "--status", "vence-hoje", "--sem-categorias").trimEnd().lines())
+            assertFails { query("listar", "--sem-categorias") }
+            assertFails { query("calendario", "--sem-categorias") }
+            assertFails { query("relatorio", "--sem-categorias", "--sem-categorias") }
             assertEquals("Total: 0", query("relatorio", "--dias", "7", "--status", "em-dia", "--atencao").lineSequence().first())
             val selected = query("calendario", "--status", "vence-hoje", "--sem-notas")
             assertEquals(listOf("SUMMARY:Hoje"), selected.lineSequence().filter { it.startsWith("SUMMARY:") }.toList())

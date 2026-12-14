@@ -82,6 +82,10 @@ que diferem só por maiúsculas e minúsculas, como `Pessoal` e `PESSOAL`, somam
 em uma linha, com a grafia do primeiro documento dessa categoria na ordem de
 listagem (validade, depois título). O TSV não é modificado.
 
+Use `relatorio ... --sem-categorias` para compartilhar apenas contagens por
+situação, sem nomes de categorias, títulos nem notas. Os filtros continuam
+valendo; sem essa opção, a divisão por categoria permanece no relatório.
+
 A exportação explícita com `calendario` aceita os mesmos filtros de
 `listar`. Use `--sem-notas` para omitir as notas do .ics mantendo os
 lembretes. Títulos e categorias continuam no arquivo; confira-os antes

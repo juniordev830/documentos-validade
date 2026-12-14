@@ -432,9 +432,20 @@ object DocumentTests {
         }
     }
 
+    private fun testTsvPhysicalRowsForDuplicatesAndBlankLines() {
+        val duplicate = "titulo\tvalidade\r\nA\t2027-01-01\r\nB\t2027-01-01\r\na\t2027-01-01\r\n"
+        assertEquals("Linha 4: documento duplicado (primeira ocorrência na linha 2)",
+            runCatching { parseDocuments(duplicate) }.exceptionOrNull()?.message)
+        val blank = "titulo\tvalidade\nA\t2027-01-01\n   \nB\t2027-01-01\n"
+        assertEquals("Linha 3: Linha TSV em branco",
+            runCatching { parseDocuments(blank) }.exceptionOrNull()?.message)
+        assertEquals(2, parseDocuments("titulo\tvalidade\nA\t2027-01-01\na\t2027-01-02\n").size)
+    }
+
     fun runAll() {
         testValidation()
         testTsv()
+        testTsvPhysicalRowsForDuplicatesAndBlankLines()
         testMutations()
         testStatusAndReport()
         testCalendar()

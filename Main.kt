@@ -419,6 +419,10 @@ fun executeCommand(args: Array<String>): String {
         return calendar(readDocuments(File(args[1])), parseDay(args[0]))
     }
     return when (args[0]) {
+        "validar" -> {
+            require(args.size == 2) { "Uso: validar arquivo.tsv" }
+            "Documentos válidos: ${readDocuments(File(args[1])).size}\n"
+        }
         "calendario" -> {
             require(args.size >= 3) {
                 "Uso: calendario DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao] [--lembrete-ativo] [--validade-entre INÍCIO FIM] [--status SITUAÇÃO] [--sem-notas] [--saida arquivo.ics]"

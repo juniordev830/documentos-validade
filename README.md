@@ -47,12 +47,31 @@ java -jar app.jar listar 2026-11-08 examples/documentos.tsv --dias 60
 java -jar app.jar listar 2026-11-08 examples/documentos.tsv --categoria "Geral" --atencao --dias 60
 java -jar app.jar relatorio 2026-11-08 examples/documentos.tsv
 java -jar app.jar relatorio 2026-11-08 examples/documentos.tsv --categoria "Geral" --atencao --dias 60
-
-# Criar ou editar um arquivo TSV local
-java -jar app.jar adicionar meus-documentos.tsv "CNH" 2027-01-15 "Pessoal" "Renovar" 30
-java -jar app.jar atualizar meus-documentos.tsv "CNH" 2027-01-15 "CNH" 2027-02-01 "Pessoal" "Renovada" 30
-java -jar app.jar remover meus-documentos.tsv "CNH" 2027-02-01
 ~~~
+
+### Experimentar a edição sem tocar nos seus dados
+
+Em Bash, execute na raiz do clone depois de compilar. O exemplo cria um
+cadastro fictício em um diretório novo, preservando o TSV de exemplo e
+qualquer cadastro existente.
+
+~~~sh
+(
+  set -e
+  demo="$(mktemp -d)"
+  registro="$demo/documentos.tsv"
+  java -jar app.jar adicionar "$registro" "Documento fictício" 2027-01-15 "Pessoal" "Renovar" 30
+  java -jar app.jar atualizar "$registro" "Documento fictício" 2027-01-15 "Documento fictício" 2027-02-01 "Pessoal" "Renovado" 30
+  java -jar app.jar listar 2027-02-01 "$registro"
+  java -jar app.jar remover "$registro" "Documento fictício" 2027-02-01
+  java -jar app.jar validar "$registro"
+)
+~~~
+
+A listagem deve mostrar o documento com validade em `2027-02-01` e status
+`VENCE_HOJE`. Após a remoção, a validação deve informar zero documentos.
+Em `atualizar`, o primeiro par título/data identifica o registro atual;
+o segundo fornece os novos valores.
 
 Na listagem, `--categoria NOME` procura uma categoria exata sem distinguir maiúsculas de minúsculas. `--atencao` mostra vencidos, vencimentos na data de consulta e os próximos dentro de `--dias` (30 por padrão). Os filtros podem ser combinados em qualquer ordem e não alteram o TSV.
 

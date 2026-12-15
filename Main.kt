@@ -38,6 +38,7 @@ data class Document(
 private fun validateText(value: String, field: String, maximum: Int, allowEmpty: Boolean) {
     require(allowEmpty || value.isNotBlank()) { "$field não pode estar vazio" }
     require(value.length <= maximum) { "$field excede $maximum caracteres" }
+    require(StandardCharsets.UTF_8.newEncoder().canEncode(value)) { "$field contém Unicode incompleto" }
     require(value.none { it.isISOControl() }) { "$field contém caracteres de controle" }
 }
 

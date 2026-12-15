@@ -21,11 +21,17 @@ JDK 17+ e compilador Kotlin 2.1.0 (ou compatível). Na raiz do projeto:
 ~~~sh
 kotlinc Main.kt Tests.kt -include-runtime -d app.jar
 java -jar app.jar --self-test
+# Verifique um backup TSV sem exibir títulos, categorias ou notas.
+java -jar app.jar validar examples/documentos.tsv
 ~~~
 
 A suíte automatizada executa verificações de validação, importação, persistência, comandos, classificações, relatório e iCalendar. O workflow em .github/workflows/ci.yml também valida os comandos reais contra examples/documentos.tsv.
 
 ## Comandos
+
+O comando `validar` verifica todo o TSV local sem alterar o arquivo e mostra
+apenas a quantidade de documentos válidos. Um cadastro com apenas o cabeçalho
+retorna zero; arquivo ausente ou inválido é erro.
 
 ~~~sh
 # Mantém o comando original da primeira versão

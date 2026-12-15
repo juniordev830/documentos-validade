@@ -469,7 +469,33 @@ object DocumentTests {
         }
     }
 
+    private fun testValidateCommand() {
+        val directory = Files.createTempDirectory("documentos-validar-").toFile()
+        try {
+            val path = File(directory, "backup.tsv")
+            fun validate(vararg extra: String) =
+                executeCommand(arrayOf("validar", path.path, *extra))
+            val valid = "titulo\tvalidade\nDocumento fictício\t2026-12-31\n"
+            path.writeText(valid)
+            assertEquals("Documentos válidos: 1\n", validate())
+            assertEquals(valid, path.readText())
+            assertFails { validate("--sem-notas") }
+            val invalid = valid + "Documento fictício\t2026-12-31\n"
+            path.writeText(invalid)
+            assertFails { validate() }
+            assertEquals(invalid, path.readText())
+            path.writeText("titulo\tvalidade\n")
+            assertEquals("Documentos válidos: 0\n", validate())
+            path.delete()
+            assertFails { validate() }
+            assertThat(!path.exists(), "Validação não pode criar catálogo ausente")
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     fun runAll() {
+        testValidateCommand()
         testValidation()
         testTsv()
         testTsvPhysicalRowsForDuplicatesAndBlankLines()

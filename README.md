@@ -82,6 +82,11 @@ conjunto. A exportação e os formatos de saída não mudam.
 java -jar app.jar listar 2026-11-08 examples/documentos.tsv --validade-entre 2026-11-01 2026-11-30
 ```
 
+Em `listar`, use `--limite N` para ver a primeira página, ou adicione
+`--pagina N` (começando em 1). A paginação é aplicada após todos os filtros
+e a ordenação por validade e título. Uma página além do resultado mantém
+apenas o cabeçalho TSV; sem essas opções, a lista continua completa.
+
 O comando `relatorio` aceita os mesmos filtros de `listar`. Os totais por
 situação e categoria refletem apenas os documentos selecionados. Categorias
 que diferem só por maiúsculas e minúsculas, como `Pessoal` e `PESSOAL`, somam

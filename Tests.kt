@@ -462,6 +462,16 @@ object DocumentTests {
 
             assertEquals(listOf("Limite"), query("listar", "--dias", "7", "--status", "proximo")
                 .lineSequence().drop(1).filter { it.isNotEmpty() }.map { it.substringBefore('\t') }.toList())
+            val secondPage = query("listar", "--dias", "7", "--atencao", "--limite", "1", "--pagina", "2")
+            assertEquals(listOf("titulo\tvalidade\tcategoria\tdias_restantes\tstatus", "Hoje\t2026-12-31\tGeral\t0\tVENCE_HOJE"),
+                secondPage.trimEnd().lines())
+            assertEquals(1, query("listar", "--limite", "2", "--pagina", "2147483647").trimEnd().lines().size)
+            assertEquals("Antigo", query("listar", "--limite", "1").lines()[1].substringBefore('\t'))
+            assertFails { query("listar", "--pagina", "2") }
+            assertFails { query("listar", "--limite", "0") }
+            assertFails { query("listar", "--limite", "1", "--pagina", "0") }
+            assertFails { query("relatorio", "--limite", "1") }
+            assertFails { query("calendario", "--limite", "1") }
             assertEquals("Total: 1", query("relatorio", "--dias", "7", "--status", "em-dia").lineSequence().first())
             assertEquals(listOf("Total: 1", "Vencidos: 0", "Vencem hoje: 1", "Próximos: 0", "Em dia: 0"),
                 query("relatorio", "--status", "vence-hoje", "--sem-categorias").trimEnd().lines())

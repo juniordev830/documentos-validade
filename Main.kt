@@ -336,10 +336,10 @@ private data class QueryOptions(
     val days: Int = 30, val category: String? = null, val onlyAttention: Boolean = false,
     val onlyActiveReminders: Boolean = false, val omitNotes: Boolean = false, val outputFile: File? = null,
     val expiryRange: ClosedRange<LocalDate>? = null, val status: ExpiryStatus? = null,
-    val omitCategories: Boolean = false
+    val omitCategories: Boolean = false, val limit: Int? = null, val page: Int = 1
 )
 
-private fun queryOptions(args: Array<String>, start: Int, export: Boolean = false, report: Boolean = false): QueryOptions {
+private fun queryOptions(args: Array<String>, start: Int, export: Boolean = false, report: Boolean = false, list: Boolean = false): QueryOptions {
     var options = QueryOptions()
     var index = start
     val seen = mutableSetOf<String>()
@@ -376,6 +376,12 @@ private fun queryOptions(args: Array<String>, start: Int, export: Boolean = fals
                 require(startDate <= endDate) { "A data inicial não pode ser posterior à final" }
                 options = options.copy(expiryRange = startDate..endDate)
             }
+            "--limite", "--pagina" -> {
+                require(list) { "A opção $flag é exclusiva de listar" }
+                val number = args.getOrNull(index++)?.toIntOrNull()
+                require(number != null && number > 0) { "Use $flag com um inteiro positivo" }
+                options = if (flag == "--limite") options.copy(limit = number) else options.copy(page = number)
+            }
             "--sem-categorias" -> {
                 require(report) { "A opção --sem-categorias é exclusiva de relatorio" }
                 options = options.copy(omitCategories = true)
@@ -393,6 +399,7 @@ private fun queryOptions(args: Array<String>, start: Int, export: Boolean = fals
             else -> throw IllegalArgumentException("Opção desconhecida: $flag")
         }
     }
+    require("--pagina" !in seen || options.limit != null) { "Informe --limite ao solicitar uma página" }
     return options
 }
 
@@ -442,14 +449,19 @@ fun executeCommand(args: Array<String>): String {
             }
         }
         "listar" -> {
-            require(args.size >= 3) { "Uso: listar DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao] [--lembrete-ativo] [--validade-entre INÍCIO FIM] [--status SITUAÇÃO]" }
+            require(args.size >= 3) { "Uso: listar DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao] [--lembrete-ativo] [--validade-entre INÍCIO FIM] [--status SITUAÇÃO] [--limite N] [--pagina N]" }
             val today = parseDay(args[1])
-            val options = queryOptions(args, 3)
+            val options = queryOptions(args, 3, list = true)
             val rows = listDocuments(
                 readDocuments(File(args[2])), today, options.days, options.category, options.onlyAttention,
                 options.onlyActiveReminders, options.expiryRange, options.status
             )
-            (listOf("titulo\tvalidade\tcategoria\tdias_restantes\tstatus") + rows.map {
+            val pageRows = options.limit?.let { limit ->
+                val start = ((options.page - 1L) * limit).coerceAtMost(rows.size.toLong())
+                val end = (start + limit).coerceAtMost(rows.size.toLong())
+                rows.subList(start.toInt(), end.toInt())
+            } ?: rows
+            (listOf("titulo\tvalidade\tcategoria\tdias_restantes\tstatus") + pageRows.map {
                 "${it.document.title}\t${it.document.date}\t${it.document.category}\t${it.daysRemaining}\t${it.status}"
             }).joinToString("\n", postfix = "\n")
         }

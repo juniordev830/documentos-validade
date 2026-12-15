@@ -43,6 +43,16 @@ object DocumentTests {
         assertFails { doc.copy(category = "a".repeat(41)).validated() }
         assertFails { doc.copy(notes = "a".repeat(201)).validated() }
         assertFails { doc.copy(notes = "bad\rvalue").validated() }
+        val emoji = "\uD83D\uDEB2"
+        val validUnicode = Document("São João $emoji", today, "Ação $emoji", "Revisão $emoji")
+        assertEquals(listOf(validUnicode), parseDocuments(serializeDocuments(listOf(validUnicode))))
+        for (bad in listOf("\uD83D", "\uDEB2")) {
+            assertFails { serializeDocuments(listOf(doc.copy(title = "X$bad"))) }
+            assertFails { serializeDocuments(listOf(doc.copy(category = "X$bad"))) }
+            assertFails { serializeDocuments(listOf(doc.copy(notes = "X$bad"))) }
+            assertFails { calendar(listOf(doc.copy(title = "X$bad")), today) }
+            assertFails { parseDocuments("titulo\tvalidade\nX$bad\t$today\n") }
+        }
         assertFails { doc.copy(reminderDays = -1).validated() }
         assertFails { doc.copy(reminderDays = 366).validated() }
         assertFails { doc.copy(date = LocalDate.of(1899, 12, 31)).validated() }

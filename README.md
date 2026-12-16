@@ -130,6 +130,18 @@ preservar uma exportação anterior se o TSV estiver inválido. O programa só
 substitui o arquivo depois de preparar a exportação inteira e não permite usar
 o TSV como destino. Veja os [critérios da gravação](docs/specs/002-gravar-calendario-local.md).
 
+Para **adiar a validade sem redigitar os dados do documento**, use `renovar`.
+Informe o título e a validade atual para identificar o registro. O comando
+preserva a grafia original, a categoria, as notas e a antecedência do lembrete.
+A nova validade precisa ser posterior à atual. Se já existir um documento com
+o mesmo título na nova data, o cadastro permanece intacto. Para corrigir uma
+data para trás ou mudar outros campos, use `atualizar`.
+
+~~~sh
+# Em um cadastro fictício que já contenha CNH com validade em 2027-01-15:
+java -jar app.jar renovar cadastro-ficticio.tsv CNH 2027-01-15 2028-01-15
+~~~
+
 **Importante:** os comandos de edição modificam o TSV informado. Faça backup dos dados reais antes de editar. As datas são ISO 8601 (AAAA-MM-DD). Os argumentos de texto com espaços devem ser colocados entre aspas.
 
 ### Identificadores dos eventos

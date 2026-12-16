@@ -538,7 +538,27 @@ object DocumentTests {
         }
     }
 
+    private fun testRemovePreview() {
+        val path = Files.createTempFile("documentos-simular-remocao", ".tsv")
+        try {
+            val original = "titulo\tvalidade\r\nDocumento fictício\t2027-01-15\r\n".toByteArray()
+            Files.write(path, original)
+            fun remove(title: String, date: String, vararg extra: String) =
+                executeCommand(arrayOf("remover", path.toString(), title, date, *extra))
+            assertEquals("Simulação: 1 documento seria removido; cadastro não alterado\n",
+                remove("documento fictício", "2027-01-15", "--simular"))
+            assertFails { remove("Documento fictício", "2027-01-16", "--simular") }
+            assertFails { remove("Documento fictício", "2027-01-15", "--outra") }
+            assertEquals(original.toList(), Files.readAllBytes(path).toList())
+            assertEquals("Documento removido\n", remove("Documento fictício", "2027-01-15"))
+            assertEquals(emptyList(), readDocuments(path.toFile()))
+        } finally {
+            Files.deleteIfExists(path)
+        }
+    }
+
     fun runAll() {
+        testRemovePreview()
         testRenewCommand()
         testValidateCommand()
         testValidation()

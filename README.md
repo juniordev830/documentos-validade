@@ -49,6 +49,11 @@ java -jar app.jar relatorio 2026-11-08 examples/documentos.tsv
 java -jar app.jar relatorio 2026-11-08 examples/documentos.tsv --categoria "Geral" --atencao --dias 60
 ~~~
 
+Antes de excluir, acrescente `--simular` ao comando `remover`. A
+simulação verifica o título e a validade e informa se um documento seria
+removido, sem gravar no TSV. Se o alvo não existir, retorna erro como a
+remoção normal. Rode de novo sem a opção apenas para efetivar a exclusão.
+
 ### Experimentar a edição sem tocar nos seus dados
 
 Em Bash, execute na raiz do clone depois de compilar. O exemplo cria um
@@ -63,6 +68,7 @@ qualquer cadastro existente.
   java -jar app.jar adicionar "$registro" "Documento fictício" 2027-01-15 "Pessoal" "Renovar" 30
   java -jar app.jar atualizar "$registro" "Documento fictício" 2027-01-15 "Documento fictício" 2027-02-01 "Pessoal" "Renovado" 30
   java -jar app.jar listar 2027-02-01 "$registro"
+  java -jar app.jar remover "$registro" "Documento fictício" 2027-02-01 --simular
   java -jar app.jar remover "$registro" "Documento fictício" 2027-02-01
   java -jar app.jar validar "$registro"
 )

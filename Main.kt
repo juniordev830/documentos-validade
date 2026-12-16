@@ -490,10 +490,17 @@ fun executeCommand(args: Array<String>): String {
             "Documento adicionado\n"
         }
         "remover" -> {
-            require(args.size == 4) { "Uso: remover arquivo.tsv TITULO DATA" }
+            require(args.size == 4 || (args.size == 5 && args[4] == "--simular")) {
+                "Uso: remover arquivo.tsv TITULO DATA [--simular]"
+            }
             val file = File(args[1])
-            saveDocuments(file, removeDocument(readDocuments(file), args[2], parseDay(args[3])))
-            "Documento removido\n"
+            val remaining = removeDocument(readDocuments(file), args[2], parseDay(args[3]))
+            if (args.size == 5) {
+                "Simulação: 1 documento seria removido; cadastro não alterado\n"
+            } else {
+                saveDocuments(file, remaining)
+                "Documento removido\n"
+            }
         }
         "renovar" -> {
             require(args.size == 5) { "Uso: renovar arquivo.tsv TITULO DATA_ANTIGA NOVA_DATA" }

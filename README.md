@@ -137,10 +137,28 @@ A nova validade precisa ser posterior à atual. Se já existir um documento com
 o mesmo título na nova data, o cadastro permanece intacto. Para corrigir uma
 data para trás ou mudar outros campos, use `atualizar`.
 
+Para experimentar a renovação e conferir o lembrete sem tocar no cadastro
+habitual, execute na raiz do clone em Bash:
+
 ~~~sh
-# Em um cadastro fictício que já contenha CNH com validade em 2027-01-15:
-java -jar app.jar renovar cadastro-ficticio.tsv CNH 2027-01-15 2028-01-15
+(
+  set -e
+  demo="$(mktemp -d)"
+  trap 'rm -rf -- "$demo"' EXIT
+  registro="$demo/documentos.tsv"
+  java -jar app.jar adicionar "$registro" "Documento fictício" 2027-01-15 "Pessoal" "Renovar" 30
+  java -jar app.jar renovar "$registro" "Documento fictício" 2027-01-15 2028-01-15
+  java -jar app.jar listar 2028-01-15 "$registro"
+  java -jar app.jar calendario 2028-01-15 "$registro" --sem-notas --saida "$demo/validade.ics"
+  grep -E '^(DTSTART;VALUE=DATE|TRIGGER):' "$demo/validade.ics"
+)
 ~~~
+
+A listagem mostra `Documento fictício` na categoria `Pessoal` com validade
+`2028-01-15` e status `VENCE_HOJE`. O calendário usa
+`DTSTART;VALUE=DATE:20280115` e mantém o alarme de 30 dias
+(`TRIGGER:-P30D`). A opção `--sem-notas` não exporta a nota do cadastro.
+O cadastro e o calendário do exemplo são descartados ao sair.
 
 **Importante:** os comandos de edição modificam o TSV informado. Faça backup dos dados reais antes de editar. As datas são ISO 8601 (AAAA-MM-DD). Os argumentos de texto com espaços devem ser colocados entre aspas.
 

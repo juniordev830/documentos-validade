@@ -514,7 +514,32 @@ object DocumentTests {
         }
     }
 
+    private fun testRenewCommand() {
+        val path = Files.createTempFile("documentos-renovar", ".tsv")
+        try {
+            val old = LocalDate.parse("2027-01-05")
+            val existing = Document("Cartão", old, "Equipe", "Nota fictícia", 15)
+            val conflicting = existing.copy(date = old.plusDays(7), notes = "Outro registro")
+            val file = path.toFile()
+            saveDocuments(file, listOf(existing, conflicting))
+            val preserved = file.readBytes().toList()
+            fun renew(title: String, date: LocalDate, vararg extra: String) =
+                executeCommand(arrayOf("renovar", file.path, title, old.toString(), date.toString(), *extra))
+            assertFails { renew("Cartão", old.plusDays(7)) }
+            assertFails { renew("Cartão", old) }
+            assertFails { renew("Cartão", old.minusDays(1)) }
+            assertFails { renew("Ausente", old.plusDays(30)) }
+            assertFails { renew("Cartão", old.plusDays(30), "extra") }
+            assertEquals(preserved, file.readBytes().toList())
+            assertEquals("Documento renovado\n", renew("cartão", old.plusDays(30)))
+            assertEquals(listOf(conflicting, existing.copy(date = old.plusDays(30))), readDocuments(file))
+        } finally {
+            Files.deleteIfExists(path)
+        }
+    }
+
     fun runAll() {
+        testRenewCommand()
         testValidateCommand()
         testValidation()
         testTsv()

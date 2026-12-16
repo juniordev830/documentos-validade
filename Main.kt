@@ -495,6 +495,19 @@ fun executeCommand(args: Array<String>): String {
             saveDocuments(file, removeDocument(readDocuments(file), args[2], parseDay(args[3])))
             "Documento removido\n"
         }
+        "renovar" -> {
+            require(args.size == 5) { "Uso: renovar arquivo.tsv TITULO DATA_ANTIGA NOVA_DATA" }
+            val file = File(args[1])
+            val originalDate = parseDay(args[3])
+            val newDate = parseDay(args[4])
+            require(newDate > originalDate) { "A nova validade deve ser posterior à atual" }
+            val current = readDocuments(file)
+            val key = documentKey(Document(args[2], originalDate))
+            val existing = current.firstOrNull { documentKey(it) == key }
+                ?: throw IllegalArgumentException("Documento não encontrado")
+            saveDocuments(file, updateDocument(current, existing.title, originalDate, existing.copy(date = newDate)))
+            "Documento renovado\n"
+        }
         "atualizar" -> {
             require(args.size >= 6) { "Uso: atualizar arquivo.tsv TITULO DATA_ANTIGA NOVO_TITULO NOVA_DATA [CATEGORIA] [NOTAS] [LEMBRETE]" }
             val file = File(args[1])

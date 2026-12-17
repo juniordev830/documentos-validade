@@ -312,3 +312,7 @@ Não há arquivo de licença declarado neste repositório. O acesso público nã
 No cenário sintético de 10.000 documentos, a mediana aquecida foi 7,193 ms
 para ler e validar, e 62,867 ms para renderizar o calendário em memória.
 Veja a [tabela completa e o comando reproduzível](docs/DESEMPENHO.md).
+
+### Relatório em JSON, CSV ou Markdown
+
+Acrescente \`--formato json\`, \`--formato csv\` ou \`--formato markdown\` ao comando \`relatorio\`. Os três formatos são agregados: mostram a data de referência, a janela e as contagens sem títulos, categorias ou notas. Os filtros já existentes continuam válidos; para consultar documentos individuais, use \`listar\`. Sem \`--formato\`, o texto anterior permanece igual.

@@ -1,5 +1,8 @@
 """End-to-end Kotlin CLI checks. Run against a compiled jar: python3 tests/test_cli.py app.jar."""
 import concurrent.futures
+import csv
+import io
+import json
 import hashlib
 import os
 from pathlib import Path
@@ -84,6 +87,31 @@ class Cli(unittest.TestCase):
         self.assertNotIn("Licença", rows[1])
         self.assertEqual(self.src.read_bytes(), before)
 
+
+    def test_aggregate_report_formats_and_date_coverage(self):
+        before = self.src.read_bytes()
+        def get(format_name, *filters):
+            return self.check("relatorio", DATE, self.src, *filters, "--formato", format_name)
+        expected = dict(data_referencia=DATE, janela_dias=30, total=5,
+                        vencidos=1, vencem_hoje=1, proximos=2, em_dia=1)
+        self.assertEqual(json.loads(get("json")), expected)
+        csv_result = get("csv")
+        self.assertTrue(csv_result.endswith("\r\n"))
+        rows = list(csv.DictReader(io.StringIO(csv_result)))
+        self.assertEqual(rows, [{key: str(value) for key, value in expected.items()}])
+        text = get("markdown")
+        self.assertIn(f"Data de referência: {DATE} | Janela: 30 dias", text)
+        self.assertIn("| proximos | 2 |", text)
+        for format_name in ("json", "csv", "markdown"):
+            output = get(format_name)
+            for private in ("Aurora", "Equipe", "NOTA_INTERNA"):
+                self.assertNotIn(private, output)
+        selected = json.loads(get("json", "--status", "proximo", "--dias", "7"))
+        self.assertEqual((selected["janela_dias"], selected["total"], selected["proximos"]), (7, 1, 1))
+        for flags in (("--formato", "xml"), ("--formato",), ("--formato", "json", "--formato", "csv")):
+            self.check("relatorio", DATE, self.src, *flags, status=2)
+        self.check("listar", DATE, self.src, "--formato", "json", status=2)
+        self.assertEqual(self.src.read_bytes(), before)
 
     def test_writer_lock_preserves_successful_changes(self):
         base = HEADER + b"".join(f"Base {i:04}\t2027-01-01\n".encode() for i in range(1000))

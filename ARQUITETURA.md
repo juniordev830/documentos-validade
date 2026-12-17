@@ -1,50 +1,36 @@
-# Arquitetura proposta — Documentos e Validade
+# Arquitetura — Documentos e Validade
 
-## Objetivo
+## Implementação atual
 
-Organização de datas de vencimento com exportação para calendário.
+A aplicação é uma CLI Kotlin/JVM. Processa cadastros TSV no disco, acompanha vencimentos e gera calendários iCalendar. Não tem servidor, banco, interface gráfica nem integração com contas de calendário.
 
-## Escolha técnica
+| Responsabilidade | Onde está | O que faz |
+| --- | --- | --- |
+| Entrada e comandos | [Main.kt](Main.kt) · `main`, `executeCommand` | Interpreta argumentos, escolhe o fluxo e encaminha resultados ou erros. |
+| Domínio | [Main.kt](Main.kt) · `Document`, `validateCollection`, `listDocuments` | Valida os campos e a chave de cadastro, classifica vencimentos e filtra consultas. |
+| Persistência local | [Main.kt](Main.kt) · `readDocuments`, `saveDocuments` | Valida UTF-8 e estrutura TSV antes de processar; alterações são escritas em temporário no mesmo diretório. |
+| Exportação | [Main.kt](Main.kt) · `renderCalendar`, `foldIcsLine` | Gera .ics com datas de dia inteiro, identificadores estáveis, texto escapado e dobra de linhas por octetos. |
+| Validação automatizada | [Tests.kt](Tests.kt), [CI](.github/workflows/ci.yml) | Exercita regras e comandos com dados fictícios, sem contas ou serviços externos. |
 
-Organização móvel de vencimentos e exportação de eventos de calendário.
+O [mapa do README](README.md#arquitetura-e-fluxo-do-cadastro) mostra como as partes se conectam. Consultas e simulação de remoção não regravam o cadastro; implantação móvel não é requisito para usar o executável.
 
-Stack proposta: Kotlin, Jetpack Compose, Room e iCalendar.
+## Proposta histórica, fora da versão atual
 
-## Conceitos de domínio a detalhar
+Kotlin, Jetpack Compose, Room e iCalendar foram propostos para uma organização móvel de documentos, vencimentos e lembretes. A CLI já permite cadastrar títulos e validades, acompanhar vencimentos e exportar eventos; Compose e Room não foram implementados. Uma eventual versão móvel deverá definir separadamente persistência, migração, notificações e privacidade, com demonstrações e testes próprios.
 
-- Documento
-- Vencimento
-- Lembrete
+## Como verificar
 
-## Responsabilidades
+Use o [guia de validação](docs/GUIA_DE_VALIDACAO.md) com um TSV fictício. A compilação e a suíte CLI são aplicáveis à implementação atual; importar um .ics em um leitor concreto é uma verificação separada.
 
-| Camada | Responsabilidade |
-| --- | --- |
-| Entrada e interface | Receber dados, mostrar validações e apresentar o resultado |
-| Casos de uso | Coordenar cada operação do escopo inicial |
-| Domínio | Definir regras, invariantes e transformações sem depender da interface |
-| Adaptadores | Isolar arquivos, persistência e serviços externos quando forem adicionados |
 
-A estrutura de código será ajustada às convenções de Kotlin; estas camadas descrevem responsabilidades e não impõem uma quantidade fixa de pastas.
+## Transação em arquivo local
 
-## Entregas por etapas
-
-1. Escrever um cenário de uso com entrada e resultado esperado.
-2. Implementar a menor operação útil e tratar entrada inválida.
-3. Concluir os demais itens do escopo inicial.
-4. Adicionar persistência ou integração somente onde o fluxo precisar.
-5. Registrar instalação, execução, validação e limitações.
-
-## Escopo funcional
-
-- [ ] Cadastrar título e validade
-- [ ] Listar próximos vencimentos
-- [ ] Exportar lembretes em formato de calendário
-
-## Dados e integrações
-
-Não há serviços externos conectados nem dados reais neste pacote. Exemplos devem ser fictícios. Projetos que consultarem fontes públicas devem registrar a fonte, a data e as condições de uso junto dos dados importados.
-
-## Estado de validação
-
-A especificação foi preparada. Compilação e testes da aplicação ainda não se aplicam porque o código não foi implementado.
+`executeCommand` separa consulta de mutação. `editDocuments` mantém o lock
+lateral durante leitura, validação, transformação e escrita. A identidade da
+transação é o caminho do cadastro; processos que editam outros nomes ou não
+usam o mesmo lock não são cobertos. `replaceLocalFile` prepara e sincroniza
+um temporário no destino; em seguida, cria o nome novo sem sobrescrever ou
+substitui atomicamente quando a operação foi autorizada. O calendário é
+renderizado integralmente antes de qualquer gravação e usa UTC apenas no
+`DTSTAMP`; vencimentos continuam datas civis. O design mantém dois arquivos
+Kotlin compiláveis diretamente e não exige framework ou serviço.

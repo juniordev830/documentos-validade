@@ -1,5 +1,7 @@
 # Documentos e Validade
 
+[English quick start](README.en.md)
+
 **Navegação** · [Funcionalidades](#funcionalidades) · [Requisitos e compilação](#requisitos-e-compilação) · [Comandos](#comandos) · [Código e estudo](docs/ENGENHARIA_REVERSA.md)
 
 Ferramenta de linha de comando em Kotlin para cadastrar documentos, acompanhar vencimentos e exportar lembretes para calendários compatíveis com iCalendar (RFC 5545).
@@ -33,7 +35,7 @@ flowchart TD
     subgraph resultados["Exportação e prévia"]
         relatorio("Totais por vencimento<br/>Main.kt · buildReport")
         calendario("Calendário iCalendar<br/>Main.kt · renderCalendar")
-        previa("Prévia sem gravar<br/>Main.kt · remover --simular")
+        previa("Validação ou prévia sem escrita<br/>Main.kt · validar / remover --simular")
     end
     cli -->|solicita leitura| leitura
     exemplo -->|fornece registros| leitura
@@ -42,6 +44,7 @@ flowchart TD
     consulta -->|agrupa totais| relatorio
     consulta -->|seleciona eventos| calendario
     edicao -->|alteração efetiva| gravacao
+    leitura -.->|validar conta registros| previa
     edicao -.->|remoção simulada| previa
 
     classDef interface fill:#DCECFB,stroke:#587B9A,color:#172C42
@@ -65,16 +68,17 @@ O [código Kotlin](Main.kt) executa os comandos sobre um TSV local; ao
 cadastrar o primeiro documento, pode partir de um cadastro vazio. A
 consulta não modifica o cadastro. O calendário é gerado no terminal ou
 em um arquivo separado: os lembretes dependem de importá-lo em um
-aplicativo de calendário. A [arquitetura móvel com Compose e Room](ARQUITETURA.md)
-é uma proposta, não um requisito da CLI.
+aplicativo de calendário. A [arquitetura](ARQUITETURA.md) separa a CLI atual da proposta móvel
+com Compose e Room, que não é requisito do projeto.
 
 ## Requisitos e compilação
 
-JDK 17+ e compilador Kotlin 2.1.0 (ou compatível). Na raiz do projeto:
+JDK 17+ e compilador Kotlin 2.1.0. A validação local desta edição usou JDK 21; não foi feita em todas as versões. Na raiz do projeto:
 
 ~~~sh
 kotlinc Main.kt Tests.kt -include-runtime -d app.jar
 java -jar app.jar --self-test
+java -jar app.jar --help
 # Verifique um backup TSV sem exibir títulos, categorias ou notas.
 java -jar app.jar validar examples/documentos.tsv
 ~~~
@@ -262,7 +266,7 @@ primeira ocorrência, sem imprimir o título.
 - examples/documentos.tsv: dados fictícios para experimentar os comandos.
 - .github/workflows/ci.yml: compilação, testes e validação de integração.
 
-Não envia notificações, não acessa calendários e não transmite dados pela rede. O calendário exportado pode ser importado manualmente no aplicativo de preferência. Consulte ARQUITETURA.md para ideias futuras, não necessariamente implementadas.
+Não envia notificações, não acessa calendários e não transmite dados pela rede. O calendário exportado pode ser importado manualmente no aplicativo de preferência. Consulte a [arquitetura](ARQUITETURA.md) para distinguir a implementação atual das ideias futuras.
 
 Licença: ainda não definida.
 
@@ -273,3 +277,24 @@ Linhas vazias dentro de um TSV agora são tratadas como entrada malformada em ve
 Qual é a diferença entre informar uma data de vencimento e criar uma notificação no calendário do usuário? O [guia de engenharia reversa](docs/ENGENHARIA_REVERSA.md) reúne o mapa dos módulos e uma pergunta técnica baseada no projeto.
 
 Mantido por [João Junior](https://github.com/juniordev830).
+
+
+## Integridade e privacidade
+
+- Os quatro comandos de edição mantêm um bloqueio exclusivo, do início da leitura à troca do arquivo, em `.<nome>.documentos.lock`, ao lado do TSV. Esse arquivo auxiliar fica no disco para que processos diferentes usem o mesmo bloqueio; não o exclua durante operações. O bloqueio é cooperativo: editores externos ou versões antigas não participam.
+- A edição valida e grava em um temporário no mesmo diretório, sincroniza o conteúdo, e só então troca o nome de forma atômica. Sem suporte do sistema de arquivos, falha sem aplicar a edição. Não há garantia contra perda de energia nem para diretórios compartilhados com pessoas não confiáveis.
+- `calendario --saida` cria um novo `.ics`: para substituir deliberadamente, acrescente `--sobrescrever`. A criação exige suporte a hard links no destino; a substituição exige troca atômica. Não use um vínculo ou o próprio cadastro como destino.
+- Consultas e `remover --simular` não gravam o TSV. Use `relatorio --sem-categorias` para totais sem títulos, notas ou categorias. `calendario --sem-notas` omite notas, mas conserva títulos e categorias. O CLI não envia dados ou alertas pela rede.
+- O calendário usa eventos de dia inteiro, fim exclusivo e horário de criação em UTC. Importe-o em um aplicativo para usar os lembretes. A conformidade estrutural foi validada com um analisador independente; Google Calendar, Outlook e Apple Calendar não foram testados.
+
+## Testes e contribuição
+
+Execute `java -jar app.jar --self-test` e `python3 tests/test_cli.py app.jar -v` antes de propor mudanças. Os testes usam cadastros fictícios e incluem entradas no limite, concorrência de processos e preservação do TSV; veja [guia de validação](docs/GUIA_DE_VALIDACAO.md) e [orientações de contribuição](CONTRIBUTING.md). Erros de uso, validação e operação saem com código 2; sucesso com 0. Não envie cadastros reais em issues ou PRs. Consulte a [política de segurança](SECURITY.md).
+
+Não há arquivo de licença declarado neste repositório. O acesso público não constitui licença explícita de distribuição comercial.
+
+## Desempenho observado
+
+No cenário sintético de 10.000 documentos, a mediana aquecida foi 7,193 ms
+para ler e validar, e 62,867 ms para renderizar o calendário em memória.
+Veja a [tabela completa e o comando reproduzível](docs/DESEMPENHO.md).

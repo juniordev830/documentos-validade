@@ -1,0 +1,16 @@
+# Segurança e privacidade
+
+Reporte vulnerabilidades privadamente ao mantenedor por um canal já autorizado; não cole cadastros, calendários, títulos, caminhos particulares ou credenciais em uma issue pública. Inclua versão, sistema e uma reprodução com dados fictícios.
+
+## Modelo de uso
+
+- Processe apenas cadastros explicitamente autorizados, em diretório local sob seu controle.
+- UTF-8 estrito, até 2.000.000 bytes e 10.000 documentos. O programa valida colunas, datas, controles, duplicatas e lembretes.
+- A CLI recusa links simbólicos na entrada, saída e ancestrais. A inspeção de ancestrais não substitui isolamento de um diretório cujo conteúdo terceiros possam alterar.
+- Para edições concorrentes, todos os escritores devem usar a mesma versão e o mesmo caminho de cadastro. Não apague o arquivo de bloqueio lateral durante uso. Faça backups antes de edições importantes.
+- Exportação inclui títulos e categorias; a opção `--sem-notas` só omite notas. Para totais sem identificação, use `relatorio --sem-categorias`. Importar um .ics em um serviço pode transferir seus dados para esse provedor.
+- Arquivos em rede, sincronização concorrente por terceiros, falhas de energia e diferenças entre sistemas de arquivos não estão cobertos por promessa de integridade absoluta. Não há telemetria.
+
+# Security in English
+
+Use a maintainer-approved private channel and a synthetic reproducer. Avoid public disclosures containing personal records or calendar exports. Work in a trusted local directory, keep the shared lock file in place during use, use a count-only report for private registers, and inspect a calendar before sharing or importing it.

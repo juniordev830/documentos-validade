@@ -67,6 +67,49 @@ class Cli(unittest.TestCase):
             self.assertIn(f"Novo {i}\t2027-01-02\t".encode(), self.src.read_bytes())
         self.assertEqual(list(self.dir.glob(".documentos-*.tmp")), [])
 
+    def test_mixed_writers_reject_stale_identity_and_keep_independent_changes(self):
+        old = "2027-01-01"
+        new = "2028-01-01"
+        groups = ("Contestado", "Renovavel", "Editavel", "Removivel", "Intacto")
+        fixture = EXTENDED.splitlines(keepends=True)[0] + b"".join(
+            f"{title}\t{old}\tEquipe\tNOTA_FICTICIA\t7\n".encode() for title in groups
+        )
+        self.src.write_bytes(fixture)
+        contested = [
+            ("renovar", self.src, "Contestado", old, new),
+            ("atualizar", self.src, "Contestado", old, "Atualizado", new, "Nova equipe", "", "14"),
+            ("remover", self.src, "Contestado", old),
+        ]
+        independent = [
+            ("renovar", self.src, "Renovavel", old, new),
+            ("atualizar", self.src, "Editavel", old, "Editado", new, "Outra equipe", "", "15"),
+            ("remover", self.src, "Removivel", old),
+        ]
+        operations = contested + independent
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(operations)) as pool:
+            results = list(pool.map(lambda args: run(*args), operations))
+
+        self.assertEqual([p.returncode for p in results[3:]], [0, 0, 0])
+        self.assertEqual(sorted(p.returncode for p in results[:3]), [0, 2, 2])
+        for rejected in (p for p in results[:3] if p.returncode == 2):
+            self.assertEqual(rejected.stdout, b"")
+            self.assertIn("Documento não encontrado", rejected.stderr.decode("utf-8"))
+            self.assertNotIn(b"NOTA_FICTICIA", rejected.stderr)
+
+        expected = {
+            ("Renovavel", new, "Equipe", "NOTA_FICTICIA", "7"),
+            ("Editado", new, "Outra equipe", "", "15"),
+            ("Intacto", old, "Equipe", "NOTA_FICTICIA", "7"),
+        }
+        if results[0].returncode == 0:
+            expected.add(("Contestado", new, "Equipe", "NOTA_FICTICIA", "7"))
+        elif results[1].returncode == 0:
+            expected.add(("Atualizado", new, "Nova equipe", "", "14"))
+        rows = self.src.read_text(encoding="utf-8").splitlines()[1:]
+        self.assertCountEqual([tuple(row.split("\t")) for row in rows], expected)
+        self.assertEqual(self.check("validar", self.src), f"Documentos válidos: {len(expected)}\n")
+        self.assertEqual(list(self.dir.glob(".documentos-*.tmp")), [])
+
     def test_links_and_safe_calendar(self):
         before = self.src.read_bytes()
         link = self.dir / "atalho.tsv"

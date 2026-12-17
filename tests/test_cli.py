@@ -20,9 +20,9 @@ EXTENDED = ("titulo\tvalidade\tcategoria\tnotas\tlembrete_dias\n"
             "Seguro Nuvem\t2027-01-31\tEquipe\tNOTA_INTERNA_E\t30\n").encode()
 
 
-def run(*args):
+def run(*args, env=None):
     return subprocess.run(["java", "-jar", str(JAR), *map(str, args)],
-                          capture_output=True, timeout=30)
+                          capture_output=True, timeout=30, env=env)
 
 
 class Cli(unittest.TestCase):
@@ -56,6 +56,35 @@ class Cli(unittest.TestCase):
         self.assertNotIn("NOTA_INTERNA", text)
         self.assertEqual(hashlib.sha256(self.src.read_bytes()).digest(), before)
 
+    def test_utf8_stdout_and_stderr_under_ascii_locale(self):
+        env = {**os.environ, "LC_ALL": "C",
+               "JAVA_TOOL_OPTIONS": "-Dfile.encoding=US-ASCII -Dstdout.encoding=US-ASCII -Dstderr.encoding=US-ASCII"}
+        self.src.write_text("titulo\tvalidade\nLicença 🚲\t2027-01-01\n", encoding="utf-8")
+        original = self.src.read_bytes()
+        ics = run("calendario", DATE, self.src, "--sem-notas", env=env)
+        self.assertEqual(ics.returncode, 0, ics.stderr)
+        self.assertIn("SUMMARY:Licença 🚲\r\n".encode(), ics.stdout)
+        listed = run("listar", DATE, self.src, env=env)
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        self.assertIn("Licença 🚲\t2027-01-01".encode(), listed.stdout)
+        invalid = run("listar", "2027-02-30", self.src, env=env)
+        self.assertEqual(invalid.returncode, 2)
+        self.assertEqual(invalid.stdout, b"")
+        self.assertIn("inválid".encode(), invalid.stderr)
+        self.assertEqual(self.src.read_bytes(), original)
+        self.src.write_text("titulo\tvalidade\nLicença 🚲\t2027-02-30\n", encoding="utf-8")
+        before = self.src.read_bytes()
+        diagnostics = run("validar", self.src, "--diagnosticos", env=env)
+        self.assertEqual(diagnostics.returncode, 2)
+        rows = diagnostics.stdout.decode("utf-8").splitlines()
+        self.assertEqual(rows[0], "linha\tproblema")
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(rows[1].startswith("2\t"))
+        self.assertIn("inválid", rows[1])
+        self.assertNotIn("Licença", rows[1])
+        self.assertEqual(self.src.read_bytes(), before)
+
+
     def test_writer_lock_preserves_successful_changes(self):
         base = HEADER + b"".join(f"Base {i:04}\t2027-01-01\n".encode() for i in range(1000))
         self.src.write_bytes(base)
@@ -65,6 +94,49 @@ class Cli(unittest.TestCase):
         self.assertEqual(self.check("validar", self.src), "Documentos válidos: 1012\n")
         for i in range(12):
             self.assertIn(f"Novo {i}\t2027-01-02\t".encode(), self.src.read_bytes())
+        self.assertEqual(list(self.dir.glob(".documentos-*.tmp")), [])
+
+    def test_mixed_writers_reject_stale_identity_and_keep_independent_changes(self):
+        old = "2027-01-01"
+        new = "2028-01-01"
+        groups = ("Contestado", "Renovavel", "Editavel", "Removivel", "Intacto")
+        fixture = EXTENDED.splitlines(keepends=True)[0] + b"".join(
+            f"{title}\t{old}\tEquipe\tNOTA_FICTICIA\t7\n".encode() for title in groups
+        )
+        self.src.write_bytes(fixture)
+        contested = [
+            ("renovar", self.src, "Contestado", old, new),
+            ("atualizar", self.src, "Contestado", old, "Atualizado", new, "Nova equipe", "", "14"),
+            ("remover", self.src, "Contestado", old),
+        ]
+        independent = [
+            ("renovar", self.src, "Renovavel", old, new),
+            ("atualizar", self.src, "Editavel", old, "Editado", new, "Outra equipe", "", "15"),
+            ("remover", self.src, "Removivel", old),
+        ]
+        operations = contested + independent
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(operations)) as pool:
+            results = list(pool.map(lambda args: run(*args), operations))
+
+        self.assertEqual([p.returncode for p in results[3:]], [0, 0, 0])
+        self.assertEqual(sorted(p.returncode for p in results[:3]), [0, 2, 2])
+        for rejected in (p for p in results[:3] if p.returncode == 2):
+            self.assertEqual(rejected.stdout, b"")
+            self.assertIn("Documento não encontrado", rejected.stderr.decode("utf-8"))
+            self.assertNotIn(b"NOTA_FICTICIA", rejected.stderr)
+
+        expected = {
+            ("Renovavel", new, "Equipe", "NOTA_FICTICIA", "7"),
+            ("Editado", new, "Outra equipe", "", "15"),
+            ("Intacto", old, "Equipe", "NOTA_FICTICIA", "7"),
+        }
+        if results[0].returncode == 0:
+            expected.add(("Contestado", new, "Equipe", "NOTA_FICTICIA", "7"))
+        elif results[1].returncode == 0:
+            expected.add(("Atualizado", new, "Nova equipe", "", "14"))
+        rows = self.src.read_text(encoding="utf-8").splitlines()[1:]
+        self.assertCountEqual([tuple(row.split("\t")) for row in rows], expected)
+        self.assertEqual(self.check("validar", self.src), f"Documentos válidos: {len(expected)}\n")
         self.assertEqual(list(self.dir.glob(".documentos-*.tmp")), [])
 
     def test_links_and_safe_calendar(self):
@@ -119,6 +191,36 @@ class Cli(unittest.TestCase):
             self.assertEqual(len(body), size)
             self.src.write_bytes(body)
             self.check("validar", self.src, status=0 if size <= 2_000_000 else 2)
+
+    def test_diagnostics_lists_rows_without_echoing_values(self):
+        body = ("titulo\tvalidade\tcategoria\tnotas\tlembrete_dias\r\n"
+                "IDENTIFICAVEL_A\t2027-01-02\tEquipe\tNOTA_1\t1\r\n"
+                "IDENTIFICAVEL_B\t2027-02-30\tEquipe\tNOTA_2\t1\r\n"
+                "\r\n"
+                "IDENTIFICAVEL_C\t2027-01-02\tEquipe\tNOTA_3\t-1\r\n"
+                "identificavel_a\t2027-01-02\tEquipe\tNOTA_4\t0\r\n"
+                "IDENTIFICAVEL_D\t2027-01-02\tEquipe\r\n").encode()
+        self.src.write_bytes(body)
+        result = run("validar", self.src, "--diagnosticos")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.stderr, b"")
+        issues = result.stdout.decode().splitlines()
+        self.assertEqual([row.split("\t")[0] for row in issues], ["linha", "3", "4", "5", "6", "7"])
+        self.assertIn("primeira ocorrência na linha 2", issues[4])
+        self.assertNotIn(b"IDENTIFICAVEL", result.stdout.upper())
+        self.assertNotIn(b"NOTA_", result.stdout)
+        self.assertNotIn(b"Equipe", result.stdout)
+        self.assertEqual(self.src.read_bytes(), body)
+        self.check("validar", self.src, status=2)
+        self.src.write_bytes(EXTENDED)
+        self.assertEqual(self.check("validar", self.src, "--diagnosticos"), "linha\tproblema\n")
+
+    def test_diagnostics_stops_at_fatal_file_errors(self):
+        for fatal in (b"cabecalho_ruim\n", HEADER + b"\xff", b""):
+            self.src.write_bytes(fatal)
+            self.check("validar", self.src, "--diagnosticos", status=2)
+            self.assertEqual(self.src.read_bytes(), fatal)
+        self.assertEqual(list(self.dir.glob("*.lock")), [])
 
     def test_invalid_input_never_reports_values(self):
         self.src.write_bytes(HEADER + b"SEGREDO\t2026-02-30\n")

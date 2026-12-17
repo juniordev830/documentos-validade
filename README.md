@@ -284,6 +284,15 @@ Qual é a diferença entre informar uma data de vencimento e criar uma notifica�
 Mantido por [João Junior](https://github.com/juniordev830).
 
 
+## Diagnóstico de linhas inválidas
+
+Use `java -jar app.jar validar cadastro.tsv --diagnosticos` para encontrar a
+primeira falha de cada linha em uma única consulta, sem exibir títulos,
+categorias, notas ou valores inválidos. Consulte o
+[contrato de saída](docs/GUIA_DE_VALIDACAO.md#corrigir-várias-linhas-antes-de-tentar-novamente)
+antes de automatizar o comando: problemas de linha dão código 2 com uma
+tabela TSV; falhas globais saem em stderr.
+
 ## Integridade e privacidade
 
 - Os quatro comandos de edição mantêm um bloqueio exclusivo, do início da leitura à troca do arquivo, em `.<nome>.documentos.lock`, ao lado do TSV. Esse arquivo auxiliar fica no disco para que processos diferentes usem o mesmo bloqueio; não o exclua durante operações. O bloqueio é cooperativo: editores externos ou versões antigas não participam.

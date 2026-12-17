@@ -43,3 +43,18 @@ Também compara os cinco registros da demonstração, verifica o SHA-256
 inalterado durante consultas, testa links e sobrescrita e cobre 9.999,
 10.000 e 10.001 documentos e 1.999.999, 2.000.000 e 2.000.001 bytes.
 Sem dados reais, data de referência do teste fixada em 2026-12-31.
+
+## Corrigir várias linhas antes de tentar novamente
+
+```sh
+java -jar app.jar validar cadastro.tsv --diagnosticos
+```
+
+O modo é opcional e não abre o cadastro para escrita. Com cabeçalho
+reconhecível, imprime um TSV com colunas `linha` e `problema`, sem os
+valores. Os números incluem a linha do cabeçalho. Aponta a primeira falha de
+cada linha, inclusive duplicatas de registros válidos. Se houver alguma,
+retorna código 2 **com o diagnóstico em stdout**. Em um arquivo válido, sai
+com 0 e emite apenas o cabeçalho. Erros globais (caminho, UTF-8 inválido,
+cabeçalho, limites) interrompem antes da varredura, com erro em stderr.
+Sem a opção, `validar` mantém o comportamento e a contagem anteriores.

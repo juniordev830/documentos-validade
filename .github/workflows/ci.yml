@@ -3,13 +3,25 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
-  test:
+  kotlin:
+    name: Kotlin / Temurin ${{ matrix.java }}
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ['17', '21']
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Configurar Java ${{ matrix.java }}
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - name: Registrar a versão do Java
+        run: java -version
       - name: Instalar compilador Kotlin 2.1.0
         run: |
           curl --fail --location --retry 2 -o kotlin.zip https://github.com/JetBrains/kotlin/releases/download/v2.1.0/kotlin-compiler-2.1.0.zip
@@ -93,3 +105,15 @@ jobs:
           PY
       - name: Verificar integridade, concorrência, limites e calendário
         run: python3 tests/test_cli.py app.jar -v
+
+  test:
+    name: test
+    if: ${{ always() }}
+    needs: kotlin
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Exigir sucesso em todas as versões de Java
+        env:
+          MATRIX_RESULT: ${{ needs.kotlin.result }}
+        run: test "$MATRIX_RESULT" = success

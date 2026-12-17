@@ -26,7 +26,8 @@ flowchart TD
     subgraph dados["Persistência TSV"]
         leitura("Leitura e validação<br/>Main.kt · readDocuments")
         exemplo("Cadastro de exemplo<br/>examples/documentos.tsv")
-        gravacao("Gravação via temporário<br/>Main.kt · saveDocuments")
+        transacao("Bloqueio exclusivo da edição<br/>Main.kt · editDocuments")
+        gravacao("Temporário e publicação atômica<br/>Main.kt · replaceLocalFile")
     end
     subgraph regras["Regras do cadastro"]
         consulta("Classificação e filtros<br/>Main.kt · listDocuments")
@@ -37,13 +38,16 @@ flowchart TD
         calendario("Calendário iCalendar<br/>Main.kt · renderCalendar")
         previa("Validação ou prévia sem escrita<br/>Main.kt · validar / remover --simular")
     end
-    cli -->|solicita leitura| leitura
+    cli -->|consulta ou simulação| leitura
+    cli -->|mutação solicitada| transacao
+    transacao -->|lê sob bloqueio| leitura
     exemplo -->|fornece registros| leitura
     leitura -->|carrega documentos| consulta
     leitura -->|carrega cadastro existente| edicao
     consulta -->|agrupa totais| relatorio
     consulta -->|seleciona eventos| calendario
-    edicao -->|alteração efetiva| gravacao
+    edicao -->|TSV validado sob bloqueio| gravacao
+    calendario -.->|arquivo de saída solicitado| gravacao
     leitura -.->|validar conta registros| previa
     edicao -.->|remoção simulada| previa
 
@@ -52,7 +56,7 @@ flowchart TD
     classDef dominio fill:#FBE8D7,stroke:#A07146,color:#462D1A
     classDef saida fill:#F7DFE8,stroke:#9B6280,color:#43243A
     class cli interface
-    class leitura,exemplo,gravacao dadosLocais
+    class leitura,exemplo,transacao,gravacao dadosLocais
     class consulta,edicao dominio
     class relatorio,calendario,previa saida
     style terminal fill:#F0F7FD,stroke:#587B9A,color:#172C42,rx:12,ry:12
@@ -62,7 +66,8 @@ flowchart TD
 ```
 
 Fontes do mapa: [CLI e regras locais](Main.kt), [cadastro TSV fictício](examples/documentos.tsv)
-e [verificações do projeto](Tests.kt).
+e [verificações do projeto](Tests.kt). O lock cobre toda a mutação, inclusive
+a publicação; exportar um calendário não edita o cadastro.
 
 O [código Kotlin](Main.kt) executa os comandos sobre um TSV local; ao
 cadastrar o primeiro documento, pode partir de um cadastro vazio. A

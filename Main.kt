@@ -127,9 +127,22 @@ fun parseDocuments(tsv: String): List<Document> {
     return documents
 }
 
-private data class Diagnostic(val line: Int, val reason: String)
+private data class Diagnostic(val line: Int, val reason: String, val status: String)
 
-private fun diagnosticReport(file: File): String {
+private fun jsonString(value: String): String = buildString {
+    append('"')
+    value.forEach { ch ->
+        when (ch) {
+            '"' -> append("\\\"")
+            '\\' -> append("\\\\")
+            in '\u0000'..'\u001f' -> append("\\u" + ch.code.toString(16).padStart(4, '0'))
+            else -> append(ch)
+        }
+    }
+    append('"')
+}
+
+private fun diagnosticReport(file: File, json: Boolean = false): String {
     val lines = tsvLines(readTsv(file))
     val columns = tsvColumns(lines)
     val firstLineByKey = mutableMapOf<String, Int>()
@@ -137,7 +150,9 @@ private fun diagnosticReport(file: File): String {
     for (index in 1 until lines.size) {
         val row = lines[index]
         val line = index + 1
-        val reason = try {
+        val cells = if (json) row.split('\t') else emptyList()
+        val missingDate = json && cells.size == columns && cells[1].isBlank() && cells[0].isNotBlank()
+        val reason = if (missingDate) "Validade ausente" else try {
             require(row.isNotBlank()) { "Linha TSV em branco" }
             val document = parseRow(row, columns)
             val previous = firstLineByKey.putIfAbsent(documentKey(document), line)
@@ -146,9 +161,13 @@ private fun diagnosticReport(file: File): String {
             // All row diagnostics originate in the parser, not in row values.
             error.message ?: "Registro inválido"
         }
-        if (reason != null) issues += Diagnostic(line, reason)
+        if (reason != null) issues += Diagnostic(
+            line, reason, if (missingDate) "DATA_NAO_IDENTIFICADA" else "DADOS_INCONSISTENTES"
+        )
     }
-    val report = buildString {
+    val report = if (json) issues.joinToString(",", prefix = "[", postfix = "]\n") { issue ->
+        "{\"linha\":${issue.line},\"situacao\":${jsonString(issue.status)},\"problema\":${jsonString(issue.reason)}}"
+    } else buildString {
         appendLine("linha\tproblema")
         for ((line, reason) in issues) appendLine("$line\t$reason")
     }
@@ -586,7 +605,7 @@ private val CLI_HELP = """
     Uso: java -jar app.jar COMANDO ...
 
     Consultar:
-      validar ARQUIVO.tsv [--diagnosticos]
+      validar ARQUIVO.tsv [--diagnosticos|--diagnosticos-json]
       listar DATA ARQUIVO.tsv [FILTROS] [--limite N --pagina N]
       relatorio DATA ARQUIVO.tsv [FILTROS] [--sem-categorias] [--formato json|csv|markdown]
       calendario DATA ARQUIVO.tsv [FILTROS] [--sem-notas] [--saida DESTINO.ics] [--sobrescrever]
@@ -617,11 +636,11 @@ fun executeCommand(args: Array<String>): String {
     }
     return when (args[0]) {
         "validar" -> {
-            require(args.size == 2 || (args.size == 3 && args[2] == "--diagnosticos")) {
-                "Uso: validar arquivo.tsv [--diagnosticos]"
+            require(args.size == 2 || (args.size == 3 && args[2] in setOf("--diagnosticos", "--diagnosticos-json"))) {
+                "Uso: validar arquivo.tsv [--diagnosticos|--diagnosticos-json]"
             }
             val file = File(args[1])
-            if (args.size == 3) diagnosticReport(file) else "Documentos válidos: ${readDocuments(file).size}\n"
+            if (args.size == 3) diagnosticReport(file, json = args[2] == "--diagnosticos-json") else "Documentos válidos: ${readDocuments(file).size}\n"
         }
         "calendario" -> {
             require(args.size >= 3) {

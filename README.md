@@ -316,3 +316,5 @@ Veja a [tabela completa e o comando reproduzível](docs/DESEMPENHO.md).
 ### Relatório em JSON, CSV ou Markdown
 
 Acrescente \`--formato json\`, \`--formato csv\` ou \`--formato markdown\` ao comando \`relatorio\`. Os três formatos são agregados: mostram a data de referência, a janela e as contagens sem títulos, categorias ou notas. Os filtros já existentes continuam válidos; para consultar documentos individuais, use \`listar\`. Sem \`--formato\`, o texto anterior permanece igual.
+
+Para triagem automatizada, `validar ARQUIVO.tsv --diagnosticos-json` devolve linha, situação e motivo, sem copiar valores. `DATA_NAO_IDENTIFICADA` indica validade vazia; `DADOS_INCONSISTENTES`, outros erros. Código 2 com JSON indica linhas que precisam de revisão; erros gerais continuam no stderr. O cadastro TSV nunca é alterado.

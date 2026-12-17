@@ -113,6 +113,28 @@ class Cli(unittest.TestCase):
         self.check("listar", DATE, self.src, "--formato", "json", status=2)
         self.assertEqual(self.src.read_bytes(), before)
 
+    def test_diagnostics_json_identifies_unknown_date_without_leaking(self):
+        rows = ("titulo\tvalidade\nDOCUMENTO_PRIVADO\t\n"
+                "OUTRO_PRIVADO\t01/02/2027\nValido\t2028-02-29\n"
+                "Valido\t2028-02-29\n").encode()
+        self.src.write_bytes(rows)
+        result = run("validar", self.src, "--diagnosticos-json")
+        self.assertEqual((result.returncode, result.stderr), (2, b""))
+        data = json.loads(result.stdout)
+        self.assertEqual([(d["linha"], d["situacao"]) for d in data],
+                         [(2, "DATA_NAO_IDENTIFICADA"), (3, "DADOS_INCONSISTENTES"),
+                          (5, "DADOS_INCONSISTENTES")])
+        self.assertNotIn(b"PRIVADO", result.stdout)
+        self.assertNotIn(b"01/02/2027", result.stdout)
+        self.assertEqual(self.src.read_bytes(), rows)
+        tsv = run("validar", self.src, "--diagnosticos")
+        self.assertEqual(tsv.returncode, 2)
+        self.assertTrue(tsv.stdout.startswith(b"linha\tproblema\n"))
+        self.src.write_bytes(HEADER)
+        self.assertEqual(self.check("validar", self.src, "--diagnosticos-json"), "[]\n")
+        self.src.write_bytes(b"sem-cabecalho\n")
+        self.check("validar", self.src, "--diagnosticos-json", status=2)
+
     def test_writer_lock_preserves_successful_changes(self):
         base = HEADER + b"".join(f"Base {i:04}\t2027-01-01\n".encode() for i in range(1000))
         self.src.write_bytes(base)

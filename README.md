@@ -14,6 +14,26 @@ Ferramenta de linha de comando em Kotlin para cadastrar documentos, acompanhar v
 - Calendário .ics com identificadores estáveis, escape de texto, CRLF, dobra de linhas UTF-8 e alarmes opcionais.
 - Validação de datas, tamanho de campos, caracteres de controle, duplicações e limite de arquivo.
 
+## Arquitetura e fluxo do cadastro
+
+```mermaid
+flowchart TD
+    cli["Terminal: escolhe o comando"] --> ler["Lê e valida o cadastro TSV"]
+    ler --> validar["Validar: quantidade de documentos"]
+    ler --> consulta["Consulta: classifica e filtra vencimentos"]
+    consulta --> saida["Lista, relatório ou calendário iCalendar"]
+    ler --> alteracao["Cadastro, atualização, renovação ou remoção"]
+    alteracao -->|Alteração efetiva| gravacao["Grava o TSV por meio de arquivo temporário"]
+    alteracao -->|Remoção simulada| previa["Mostra a prévia sem gravar"]
+```
+
+O [código Kotlin](Main.kt) executa os comandos sobre um TSV local; ao
+cadastrar o primeiro documento, pode partir de um cadastro vazio. A
+consulta não modifica o cadastro. O calendário é gerado no terminal ou
+em um arquivo separado: os lembretes dependem de importá-lo em um
+aplicativo de calendário. A [arquitetura móvel com Compose e Room](ARQUITETURA.md)
+é uma proposta, não um requisito da CLI.
+
 ## Requisitos e compilação
 
 JDK 17+ e compilador Kotlin 2.1.0 (ou compatível). Na raiz do projeto:

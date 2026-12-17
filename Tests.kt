@@ -1,6 +1,7 @@
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -140,6 +141,9 @@ object DocumentTests {
         assertEquals(0, buildReport(emptyList(), today).expired)
     }
 
+    private val timestamp = Regex("(?m)^DTSTAMP:([0-9]{8}T[0-9]{6}Z)")
+    private fun ignoreStamp(ics: String): String = timestamp.replace(ics, "DTSTAMP:<UTC>")
+
     private fun testCalendar() {
         val ics = calendar(fixture(), today)
         assertThat(ics.startsWith("BEGIN:VCALENDAR\r\n"), "Cabeçalho ICS")
@@ -150,9 +154,15 @@ object DocumentTests {
         assertThat(ics.contains("DESCRIPTION:Renovar\\, urgente"), "Escapar vírgula")
         assertThat(ics.contains("TRIGGER:-P7D"), "Lembrete em dias")
         assertThat(ics.contains("CATEGORIES:Pessoal"), "Categoria no calendário")
-        assertEquals(ics, calendar(fixture(), today))
-        assertThat(calendar(fixture(), LocalDate.of(1, 1, 1)).contains("DTSTAMP:00010101T000000Z"), "Primeiro ano válido")
-        assertThat(calendar(fixture(), LocalDate.of(9999, 12, 31)).contains("DTSTAMP:99991231T000000Z"), "Último ano válido")
+        assertEquals(ignoreStamp(ics), ignoreStamp(calendar(fixture(), today)))
+        val stamps = timestamp.findAll(ics).map { it.groupValues[1] }.toSet()
+        assertEquals(1, stamps.size)
+        val stamp = java.time.LocalDateTime.parse(stamps.single(),
+            java.time.format.DateTimeFormatter.ofPattern("uuuuMMdd'T'HHmmss'Z'"))
+            .toInstant(java.time.ZoneOffset.UTC)
+        assertThat(java.time.Duration.between(stamp, Instant.now()).abs().seconds < 10, "DTSTAMP usa criação UTC")
+        assertThat(timestamp.containsMatchIn(calendar(fixture(), LocalDate.of(1, 1, 1))), "Primeiro ano válido")
+        assertThat(timestamp.containsMatchIn(calendar(fixture(), LocalDate.of(9999, 12, 31))), "Último ano válido")
         assertFails { calendar(fixture(), LocalDate.of(0, 1, 1)) }
         assertFails { calendar(fixture(), LocalDate.of(10_000, 1, 1)) }
         assertThat(calendar(emptyList(), today).contains("END:VCALENDAR"), "Calendário vazio")
@@ -273,7 +283,7 @@ object DocumentTests {
                 executeCommand(arrayOf("calendario", today.toString(), path.toString(), *flags))
 
             val legacy = executeCommand(arrayOf(today.toString(), path.toString()))
-            assertEquals(legacy, export())
+            assertEquals(ignoreStamp(legacy), ignoreStamp(export()))
             assertThat(export().contains("DESCRIPTION:Renovar\\, urgente"), "Notas preservadas por padrão")
             val shared = export("--sem-notas", "--categoria", "pEsSoAl", "--dias", "10", "--atencao")
             assertEquals(2, shared.lineSequence().count { it == "BEGIN:VEVENT" })
@@ -334,10 +344,13 @@ object DocumentTests {
             fun export(vararg flags: String) =
                 executeCommand(arrayOf("calendario", today.toString(), input.toString(), *flags))
 
+            assertFails { export("--saida", output.toString()) }
+            assertEquals("anterior", Files.readString(output))
+            assertFails { export("--sobrescrever") }
             assertEquals("Calendário salvo\n",
-                export("--saida", output.toString(), "--sem-notas", "--categoria", "Pessoal"))
+                export("--saida", output.toString(), "--sobrescrever", "--sem-notas", "--categoria", "Pessoal"))
             val generated = Files.readString(output)
-            assertEquals(export("--sem-notas", "--categoria", "Pessoal"), generated)
+            assertEquals(ignoreStamp(export("--sem-notas", "--categoria", "Pessoal")), ignoreStamp(generated))
             assertThat(generated.endsWith("END:VCALENDAR\r\n"), "Preserva CRLF")
             assertThat(!generated.contains("urgente"), "Filtro também vale no arquivo")
             assertEquals(original, Files.readAllBytes(input).toList())
@@ -364,7 +377,7 @@ object DocumentTests {
             val symbolic = Files.createSymbolicLink(directory.resolve("vinculo.ics"), output.fileName)
             assertFails { export("--saida", symbolic.toString()) }
             val hard = Files.createLink(directory.resolve("entrada-vinculada.ics"), input)
-            assertFails { export("--saida", hard.toString()) }
+            assertFails { export("--saida", hard.toString(), "--sobrescrever") }
             assertEquals(original, Files.readAllBytes(input).toList())
 
             Files.writeString(input, "titulo\tvalidade\nRegistro fictício\t2026-02-30\n")

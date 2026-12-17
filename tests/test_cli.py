@@ -1,0 +1,141 @@
+"""End-to-end Kotlin CLI checks. Run against a compiled jar: python3 tests/test_cli.py app.jar."""
+import concurrent.futures
+import hashlib
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+JAR = Path(sys.argv.pop(1)).resolve()
+DATE = "2026-12-31"
+HEADER = b"titulo\tvalidade\n"
+EXTENDED = ("titulo\tvalidade\tcategoria\tnotas\tlembrete_dias\n"
+            "Licença Aurora\t2026-12-30\tEquipe\tNOTA_INTERNA_A\t30\n"
+            "Certificado Sol\t2026-12-31\tEquipe\tNOTA_INTERNA_B\t0\n"
+            "Contrato Mar\t2027-01-07\tequipe\tNOTA_INTERNA_C\t7\n"
+            "Alvará Lago\t2027-01-30\tUnidade\tNOTA_INTERNA_D\t15\n"
+            "Seguro Nuvem\t2027-01-31\tEquipe\tNOTA_INTERNA_E\t30\n").encode()
+
+
+def run(*args):
+    return subprocess.run(["java", "-jar", str(JAR), *map(str, args)],
+                          capture_output=True, timeout=30)
+
+
+class Cli(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+        self.src = self.dir / "docs.tsv"
+        self.src.write_bytes(EXTENDED)
+
+    def check(self, *args, status=0):
+        result = run(*args)
+        self.assertEqual(result.returncode, status, result.stderr)
+        if status:
+            self.assertEqual(result.stdout, b"")
+        return result.stdout.decode("utf-8")
+
+    def test_help_and_five_document_contract(self):
+        before = hashlib.sha256(self.src.read_bytes()).digest()
+        self.assertIn("--sobrescrever", self.check("--help"))
+        report = self.check("relatorio", DATE, self.src, "--sem-categorias")
+        self.assertEqual(report, "Total: 5\nVencidos: 1\nVencem hoje: 1\nPróximos: 2\nEm dia: 1\n")
+        self.assertIn("Equipe: 4", self.check("relatorio", DATE, self.src))
+        self.assertEqual(len(self.check("listar", DATE, self.src, "--atencao").splitlines()), 5)
+        self.assertEqual(len(self.check("listar", DATE, self.src, "--status", "proximo").splitlines()), 3)
+        self.assertEqual([r.split("\t")[0] for r in self.check("listar", DATE, self.src, "--lembrete-ativo").splitlines()[1:]],
+                         ["Contrato Mar"])
+        text = self.check("calendario", DATE, self.src, "--status", "proximo", "--sem-notas")
+        self.assertEqual(re.findall(r"^SUMMARY:(.*)\r$", text, re.M), ["Contrato Mar", "Alvará Lago"])
+        self.assertEqual(re.findall(r"^TRIGGER:(.*)\r$", text, re.M), ["-P7D", "-P15D"])
+        self.assertNotIn("NOTA_INTERNA", text)
+        self.assertEqual(hashlib.sha256(self.src.read_bytes()).digest(), before)
+
+    def test_writer_lock_preserves_successful_changes(self):
+        base = HEADER + b"".join(f"Base {i:04}\t2027-01-01\n".encode() for i in range(1000))
+        self.src.write_bytes(base)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
+            results = list(pool.map(lambda i: run("adicionar", self.src, f"Novo {i}", "2027-01-02"), range(12)))
+        self.assertTrue(all(p.returncode == 0 for p in results), [p.stderr for p in results])
+        self.assertEqual(self.check("validar", self.src), "Documentos válidos: 1012\n")
+        for i in range(12):
+            self.assertIn(f"Novo {i}\t2027-01-02\t".encode(), self.src.read_bytes())
+        self.assertEqual(list(self.dir.glob(".documentos-*.tmp")), [])
+
+    def test_links_and_safe_calendar(self):
+        before = self.src.read_bytes()
+        link = self.dir / "atalho.tsv"
+        link.symlink_to(self.src)
+        self.check("validar", link, status=2)
+        self.check("adicionar", link, "Novo", "2027-01-01", status=2)
+        directory_link = self.dir / "atalho"
+        directory_link.symlink_to(self.dir, target_is_directory=True)
+        self.check("validar", directory_link / self.src.name, status=2)
+        old = self.dir / "anterior.ics"
+        old.write_bytes(b"anterior\n")
+        self.check("calendario", DATE, self.src, "--saida", old, status=2)
+        self.assertEqual(old.read_bytes(), b"anterior\n")
+        new = self.dir / "novo.ics"
+        self.check("calendario", DATE, self.src, "--saida", new, "--sem-notas")
+        self.assertTrue(new.read_bytes().endswith(b"END:VCALENDAR\r\n"))
+        self.check("calendario", DATE, self.src, "--saida", old, "--sobrescrever", "--sem-notas")
+        self.assertTrue(old.read_bytes().endswith(b"END:VCALENDAR\r\n"))
+        same = self.dir / "origem.ics"
+        os.link(self.src, same)
+        self.check("calendario", DATE, self.src, "--saida", same, "--sobrescrever", status=2)
+        self.assertEqual(self.src.read_bytes(), before)
+        self.assertEqual(list(self.dir.glob(".documentos-*.tmp")), [])
+
+    def test_size_boundaries(self):
+        for rows in (9999, 10000, 10001):
+            self.src.write_bytes(HEADER + b"".join(f"Chave {i}\t2027-01-01\n".encode() for i in range(rows)))
+            self.check("validar", self.src, status=0 if rows <= 10000 else 2)
+        header = EXTENDED.split(b"\n", 1)[0] + b"\n"
+        prefix = b"".join(f"Chave {i:05}\t2027-01-01\tGeral\t".encode() +
+                          b"x" * 200 + b"\t0\n" for i in range(8500))
+        # Reduce excess evenly with a bounded number of shorter, still valid rows.
+        rows = prefix.splitlines(keepends=True)
+        base = header + b"".join(rows)
+        self.assertLess(len(base), 2_000_000)
+        for size in (1_999_999, 2_000_000, 2_000_001):
+            tail = b""
+            while len(base) + len(tail) < size:
+                remain = size - len(base) - len(tail)
+                label = f"Extra {len(tail):08}\t2027-01-02\tGeral\t".encode()
+                overhead = len(label) + 3
+                if remain < overhead:
+                    # Adjust the previous row rather than introducing a truncated row.
+                    self.fail(f"Bad fixture remainder: {remain}")
+                n = min(200, remain - overhead)
+                if 0 < remain - overhead - n < overhead:
+                    n -= overhead - (remain - overhead - n)
+                tail += label + b"x" * n + b"\t0\n"
+            body = base + tail
+            self.assertEqual(len(body), size)
+            self.src.write_bytes(body)
+            self.check("validar", self.src, status=0 if size <= 2_000_000 else 2)
+
+    def test_invalid_input_never_reports_values(self):
+        self.src.write_bytes(HEADER + b"SEGREDO\t2026-02-30\n")
+        result = run("validar", self.src)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(b"Linha 2", result.stderr)
+        self.assertNotIn(b"SEGREDO", result.stderr)
+        self.assertNotIn(b"2026-02-30", result.stderr)
+        output = self.dir / "preservar.ics"
+        output.write_bytes(b"versao anterior")
+        self.check("calendario", DATE, self.src, "--saida", output, "--sobrescrever", status=2)
+        self.assertEqual(output.read_bytes(), b"versao anterior")
+        self.src.write_bytes(HEADER + b"\xff\t2027-01-01\n")
+        result = run("validar", self.src)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(b"UTF-8", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

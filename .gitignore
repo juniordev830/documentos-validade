@@ -12,3 +12,7 @@ target/
 vendor/
 node_modules/
 *.log
+*.jar
+*.class
+*.documentos.lock
+__pycache__/

@@ -91,3 +91,5 @@ jobs:
               assert invalid.returncode == 2 and not invalid.stdout
               assert path.read_bytes() == original
           PY
+      - name: Verificar integridade, concorrência, limites e calendário
+        run: python3 tests/test_cli.py app.jar -v

@@ -446,12 +446,41 @@ private fun parseDay(value: String): LocalDate = try {
     throw IllegalArgumentException("Data inválida; use AAAA-MM-DD")
 }
 
+private enum class ReportFormat { TEXT, JSON, CSV, MARKDOWN }
+
+private fun encodeAggregateReport(report: ExpiryReport, today: LocalDate, days: Int, format: ReportFormat): String {
+    val metrics = listOf("total" to report.total, "vencidos" to report.expired,
+        "vencem_hoje" to report.dueToday, "proximos" to report.upcoming, "em_dia" to report.valid)
+    return when (format) {
+        ReportFormat.JSON -> metrics.joinToString(",", prefix = "{\"data_referencia\":\"$today\",\"janela_dias\":$days,", postfix = "}\n") {
+            (name, count) -> "\"$name\":$count"
+        }
+        ReportFormat.CSV -> buildString {
+            append("data_referencia,janela_dias,")
+            append(metrics.joinToString(",") { it.first })
+            append("\r\n$today,$days,")
+            append(metrics.joinToString(",") { it.second.toString() })
+            append("\r\n")
+        }
+        ReportFormat.MARKDOWN -> buildString {
+            appendLine("# Relatório de vencimentos")
+            appendLine()
+            appendLine("Data de referência: $today | Janela: $days dias")
+            appendLine()
+            appendLine("| Indicador | Quantidade |")
+            appendLine("| --- | ---: |")
+            metrics.forEach { (name, count) -> appendLine("| $name | $count |") }
+        }
+        ReportFormat.TEXT -> error("O relatório de texto usa o formato legado")
+    }
+}
+
 private data class QueryOptions(
     val days: Int = 30, val category: String? = null, val onlyAttention: Boolean = false,
     val onlyActiveReminders: Boolean = false, val omitNotes: Boolean = false, val outputFile: File? = null,
     val expiryRange: ClosedRange<LocalDate>? = null, val status: ExpiryStatus? = null,
     val omitCategories: Boolean = false, val limit: Int? = null, val page: Int = 1,
-    val overwrite: Boolean = false
+    val overwrite: Boolean = false, val reportFormat: ReportFormat = ReportFormat.TEXT
 )
 
 private fun queryOptions(args: Array<String>, start: Int, export: Boolean = false, report: Boolean = false, list: Boolean = false): QueryOptions {
@@ -496,6 +525,16 @@ private fun queryOptions(args: Array<String>, start: Int, export: Boolean = fals
                 val number = args.getOrNull(index++)?.toIntOrNull()
                 require(number != null && number > 0) { "Use $flag com um inteiro positivo" }
                 options = if (flag == "--limite") options.copy(limit = number) else options.copy(page = number)
+            }
+            "--formato" -> {
+                require(report) { "A opção --formato é exclusiva de relatorio" }
+                val format = when (args.getOrNull(index++)) {
+                    "json" -> ReportFormat.JSON
+                    "csv" -> ReportFormat.CSV
+                    "markdown" -> ReportFormat.MARKDOWN
+                    else -> throw IllegalArgumentException("Use --formato json|csv|markdown")
+                }
+                options = options.copy(reportFormat = format)
             }
             "--sem-categorias" -> {
                 require(report) { "A opção --sem-categorias é exclusiva de relatorio" }
@@ -549,7 +588,7 @@ private val CLI_HELP = """
     Consultar:
       validar ARQUIVO.tsv [--diagnosticos]
       listar DATA ARQUIVO.tsv [FILTROS] [--limite N --pagina N]
-      relatorio DATA ARQUIVO.tsv [FILTROS] [--sem-categorias]
+      relatorio DATA ARQUIVO.tsv [FILTROS] [--sem-categorias] [--formato json|csv|markdown]
       calendario DATA ARQUIVO.tsv [FILTROS] [--sem-notas] [--saida DESTINO.ics] [--sobrescrever]
       DATA ARQUIVO.tsv   formato legado: calendário completo em stdout
 
@@ -619,14 +658,16 @@ fun executeCommand(args: Array<String>): String {
             }).joinToString("\n", postfix = "\n")
         }
         "relatorio" -> {
-            require(args.size >= 3) { "Uso: relatorio DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao] [--lembrete-ativo] [--validade-entre INÍCIO FIM] [--status SITUAÇÃO] [--sem-categorias]" }
+            require(args.size >= 3) { "Uso: relatorio DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao] [--lembrete-ativo] [--validade-entre INÍCIO FIM] [--status SITUAÇÃO] [--sem-categorias] [--formato json|csv|markdown]" }
             val today = parseDay(args[1])
             val options = queryOptions(args, 3, report = true)
             val report = buildReport(
                 readDocuments(File(args[2])), today, options.days, options.category, options.onlyAttention,
                 options.onlyActiveReminders, options.expiryRange, options.status
             )
-            buildString {
+            if (options.reportFormat != ReportFormat.TEXT) {
+                encodeAggregateReport(report, today, options.days, options.reportFormat)
+            } else buildString {
                 appendLine("Total: ${report.total}")
                 appendLine("Vencidos: ${report.expired}")
                 appendLine("Vencem hoje: ${report.dueToday}")

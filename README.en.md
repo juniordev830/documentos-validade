@@ -66,3 +66,7 @@ Use `java -jar app.jar validar path.tsv --diagnosticos` to report the first
 issue on each invalid row without echoing field values. Row errors return
 exit code 2 with the diagnostic TSV on stdout; fatal file-level errors go
 to stderr. The original `validar` command is unchanged.
+
+### Reports in JSON, CSV or Markdown
+
+Add \`--formato json\`, \`--formato csv\` or \`--formato markdown\` to \`relatorio\`. These formats return the reference date, window and aggregate counts without titles, categories or notes. Existing filters still work; use \`listar\` for individual records. Omitting \`--formato\` preserves the original text output.

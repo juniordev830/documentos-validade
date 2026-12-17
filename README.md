@@ -18,14 +18,48 @@ Ferramenta de linha de comando em Kotlin para cadastrar documentos, acompanhar v
 
 ```mermaid
 flowchart TD
-    cli["Terminal: escolhe o comando"] --> ler["Lê e valida o cadastro TSV"]
-    ler --> validar["Validar: quantidade de documentos"]
-    ler --> consulta["Consulta: classifica e filtra vencimentos"]
-    consulta --> saida["Lista, relatório ou calendário iCalendar"]
-    ler --> alteracao["Cadastro, atualização, renovação ou remoção"]
-    alteracao -->|Alteração efetiva| gravacao["Grava o TSV por meio de arquivo temporário"]
-    alteracao -->|Remoção simulada| previa["Mostra a prévia sem gravar"]
+    subgraph terminal["Interface local"]
+        cli("Despacho de comandos<br/>Main.kt · executeCommand")
+    end
+    subgraph dados["Persistência TSV"]
+        leitura("Leitura e validação<br/>Main.kt · readDocuments")
+        exemplo("Cadastro de exemplo<br/>examples/documentos.tsv")
+        gravacao("Gravação via temporário<br/>Main.kt · saveDocuments")
+    end
+    subgraph regras["Regras do cadastro"]
+        consulta("Classificação e filtros<br/>Main.kt · listDocuments")
+        edicao("Inclusão, edição e remoção<br/>Main.kt · add/update/removeDocument")
+    end
+    subgraph resultados["Exportação e prévia"]
+        relatorio("Totais por vencimento<br/>Main.kt · buildReport")
+        calendario("Calendário iCalendar<br/>Main.kt · renderCalendar")
+        previa("Prévia sem gravar<br/>Main.kt · remover --simular")
+    end
+    cli -->|solicita leitura| leitura
+    exemplo -->|fornece registros| leitura
+    leitura -->|carrega documentos| consulta
+    leitura -->|carrega cadastro existente| edicao
+    consulta -->|agrupa totais| relatorio
+    consulta -->|seleciona eventos| calendario
+    edicao -->|alteração efetiva| gravacao
+    edicao -.->|remoção simulada| previa
+
+    classDef interface fill:#DCECFB,stroke:#587B9A,color:#172C42
+    classDef dadosLocais fill:#DDF2E6,stroke:#498467,color:#193B2C
+    classDef dominio fill:#FBE8D7,stroke:#A07146,color:#462D1A
+    classDef saida fill:#F7DFE8,stroke:#9B6280,color:#43243A
+    class cli interface
+    class leitura,exemplo,gravacao dadosLocais
+    class consulta,edicao dominio
+    class relatorio,calendario,previa saida
+    style terminal fill:#F0F7FD,stroke:#587B9A,color:#172C42,rx:12,ry:12
+    style dados fill:#EFF8F2,stroke:#498467,color:#193B2C,rx:12,ry:12
+    style regras fill:#FFF4E8,stroke:#A07146,color:#462D1A,rx:12,ry:12
+    style resultados fill:#FDF1F5,stroke:#9B6280,color:#43243A,rx:12,ry:12
 ```
+
+Fontes do mapa: [CLI e regras locais](Main.kt), [cadastro TSV fictício](examples/documentos.tsv)
+e [verificações do projeto](Tests.kt).
 
 O [código Kotlin](Main.kt) executa os comandos sobre um TSV local; ao
 cadastrar o primeiro documento, pode partir de um cadastro vazio. A

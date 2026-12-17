@@ -120,6 +120,36 @@ class Cli(unittest.TestCase):
             self.src.write_bytes(body)
             self.check("validar", self.src, status=0 if size <= 2_000_000 else 2)
 
+    def test_diagnostics_lists_rows_without_echoing_values(self):
+        body = ("titulo\tvalidade\tcategoria\tnotas\tlembrete_dias\r\n"
+                "IDENTIFICAVEL_A\t2027-01-02\tEquipe\tNOTA_1\t1\r\n"
+                "IDENTIFICAVEL_B\t2027-02-30\tEquipe\tNOTA_2\t1\r\n"
+                "\r\n"
+                "IDENTIFICAVEL_C\t2027-01-02\tEquipe\tNOTA_3\t-1\r\n"
+                "identificavel_a\t2027-01-02\tEquipe\tNOTA_4\t0\r\n"
+                "IDENTIFICAVEL_D\t2027-01-02\tEquipe\r\n").encode()
+        self.src.write_bytes(body)
+        result = run("validar", self.src, "--diagnosticos")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.stderr, b"")
+        issues = result.stdout.decode().splitlines()
+        self.assertEqual([row.split("\t")[0] for row in issues], ["linha", "3", "4", "5", "6", "7"])
+        self.assertIn("primeira ocorrência na linha 2", issues[4])
+        self.assertNotIn(b"IDENTIFICAVEL", result.stdout.upper())
+        self.assertNotIn(b"NOTA_", result.stdout)
+        self.assertNotIn(b"Equipe", result.stdout)
+        self.assertEqual(self.src.read_bytes(), body)
+        self.check("validar", self.src, status=2)
+        self.src.write_bytes(EXTENDED)
+        self.assertEqual(self.check("validar", self.src, "--diagnosticos"), "linha\tproblema\n")
+
+    def test_diagnostics_stops_at_fatal_file_errors(self):
+        for fatal in (b"cabecalho_ruim\n", HEADER + b"\xff", b""):
+            self.src.write_bytes(fatal)
+            self.check("validar", self.src, "--diagnosticos", status=2)
+            self.assertEqual(self.src.read_bytes(), fatal)
+        self.assertEqual(list(self.dir.glob("*.lock")), [])
+
     def test_invalid_input_never_reports_values(self):
         self.src.write_bytes(HEADER + b"SEGREDO\t2026-02-30\n")
         result = run("validar", self.src)

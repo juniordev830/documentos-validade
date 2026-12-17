@@ -61,3 +61,8 @@ or reporting a problem. See [contribution guidance](CONTRIBUTING.md) and
 
 See the [performance methodology and results](docs/DESEMPENHO.md) for five
 synthetic data sizes. These measurements are not deployment guarantees.
+
+Use `java -jar app.jar validar path.tsv --diagnosticos` to report the first
+issue on each invalid row without echoing field values. Row errors return
+exit code 2 with the diagnostic TSV on stdout; fatal file-level errors go
+to stderr. The original `validar` command is unchanged.

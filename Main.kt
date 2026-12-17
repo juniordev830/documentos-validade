@@ -64,18 +64,16 @@ fun validateCollection(documents: List<Document>): List<Document> {
     return documents
 }
 
-/** Accepts the original two-column TSV and an extended five-column format. */
-fun parseDocuments(tsv: String): List<Document> {
+private fun tsvLines(tsv: String): List<String> {
     require(tsv.toByteArray(StandardCharsets.UTF_8).size.toLong() <= MAX_FILE_BYTES) {
         "Arquivo TSV excede 2 MB"
     }
-    val rawLines = tsv.removePrefix("\uFEFF").lineSequence()
-        .map { it.removeSuffix("\r") }
-        .toList()
-    // A final line break is normal; blank rows within the TSV are malformed.
-    val lines = if (rawLines.lastOrNull() == "") rawLines.dropLast(1) else rawLines
-    val blankIndex = lines.indexOfFirst { it.isBlank() }
-    require(blankIndex == -1) { "Linha ${blankIndex + 1}: Linha TSV em branco" }
+    val raw = tsv.removePrefix("\uFEFF").lineSequence().map { it.removeSuffix("\r") }.toList()
+    // A single optional final newline is not a blank record.
+    return if (raw.lastOrNull() == "") raw.dropLast(1) else raw
+}
+
+private fun tsvColumns(lines: List<String>): Int {
     require(lines.isNotEmpty()) { "Arquivo TSV vazio" }
     val header = lines.first().split('\t')
     require(header == listOf("titulo", "validade") ||
@@ -83,22 +81,38 @@ fun parseDocuments(tsv: String): List<Document> {
         "Cabeçalho TSV inválido"
     }
     require(lines.size - 1 <= MAX_DOCUMENTS) { "Limite de documentos excedido" }
+    return header.size
+}
+
+private fun parseRow(line: String, columns: Int): Document {
+    val cells = line.split('\t')
+    require(cells.size == columns) { "quantidade de colunas inválida" }
+    val date = try {
+        LocalDate.parse(cells[1])
+    } catch (failure: DateTimeParseException) {
+        throw IllegalArgumentException("Validade inválida; use AAAA-MM-DD", failure)
+    }
+    return Document(
+        title = cells[0],
+        date = date,
+        category = if (cells.size == 5) cells[2] else "Geral",
+        notes = if (cells.size == 5) cells[3] else "",
+        reminderDays = if (cells.size == 5) {
+            cells[4].toIntOrNull()
+                ?: throw IllegalArgumentException("Lembrete inválido (lembrete_dias); use um inteiro de 0 a 365")
+        } else 0
+    ).validated()
+}
+
+/** Accepts the original two-column TSV and an extended five-column format. */
+fun parseDocuments(tsv: String): List<Document> {
+    val lines = tsvLines(tsv)
+    val blankIndex = lines.indexOfFirst { it.isBlank() }
+    require(blankIndex == -1) { "Linha ${blankIndex + 1}: Linha TSV em branco" }
+    val columns = tsvColumns(lines)
     val documents = lines.drop(1).mapIndexed { index, line ->
-        val cells = line.split('\t')
-        require(cells.size == header.size) { "Linha ${index + 2}: quantidade de colunas inválida" }
         try {
-            Document(
-                title = cells[0],
-                date = LocalDate.parse(cells[1]),
-                category = if (cells.size == 5) cells[2] else "Geral",
-                notes = if (cells.size == 5) cells[3] else "",
-                reminderDays = if (cells.size == 5) {
-                    cells[4].toIntOrNull()
-                        ?: throw IllegalArgumentException("Lembrete inválido (lembrete_dias); use um inteiro de 0 a 365")
-                } else 0
-            ).validated()
-        } catch (error: DateTimeParseException) {
-            throw IllegalArgumentException("Linha ${index + 2}: Validade inválida; use AAAA-MM-DD", error)
+            parseRow(line, columns)
         } catch (error: IllegalArgumentException) {
             throw IllegalArgumentException("Linha ${index + 2}: ${error.message}", error)
         }
@@ -112,6 +126,37 @@ fun parseDocuments(tsv: String): List<Document> {
     }
     return documents
 }
+
+private data class Diagnostic(val line: Int, val reason: String)
+
+private fun diagnosticReport(file: File): String {
+    val lines = tsvLines(readTsv(file))
+    val columns = tsvColumns(lines)
+    val firstLineByKey = mutableMapOf<String, Int>()
+    val issues = mutableListOf<Diagnostic>()
+    for (index in 1 until lines.size) {
+        val row = lines[index]
+        val line = index + 1
+        val reason = try {
+            require(row.isNotBlank()) { "Linha TSV em branco" }
+            val document = parseRow(row, columns)
+            val previous = firstLineByKey.putIfAbsent(documentKey(document), line)
+            if (previous == null) null else "documento duplicado (primeira ocorrência na linha $previous)"
+        } catch (error: IllegalArgumentException) {
+            // All row diagnostics originate in the parser, not in row values.
+            error.message ?: "Registro inválido"
+        }
+        if (reason != null) issues += Diagnostic(line, reason)
+    }
+    val report = buildString {
+        appendLine("linha\tproblema")
+        for ((line, reason) in issues) appendLine("$line\t$reason")
+    }
+    if (issues.isNotEmpty()) throw InvalidRows(report)
+    return report
+}
+
+private class InvalidRows(val report: String) : IllegalArgumentException("Há linhas inválidas no cadastro")
 
 fun serializeDocuments(documents: List<Document>): String {
     validateCollection(documents)
@@ -137,7 +182,9 @@ private fun checkedPath(file: File): Path {
     return absolute.normalize()
 }
 
-fun readDocuments(file: File): List<Document> {
+fun readDocuments(file: File): List<Document> = parseDocuments(readTsv(file))
+
+private fun readTsv(file: File): String {
     val path = checkedPath(file)
     require(Files.isRegularFile(path, NOFOLLOW_LINKS)) { "O cadastro deve ser um arquivo comum existente" }
     val bytes = Files.newByteChannel(path, READ, NOFOLLOW_LINKS).use {
@@ -147,12 +194,11 @@ fun readDocuments(file: File): List<Document> {
     val decoder = StandardCharsets.UTF_8.newDecoder()
         .onMalformedInput(CodingErrorAction.REPORT)
         .onUnmappableCharacter(CodingErrorAction.REPORT)
-    val decoded = try {
+    return try {
         decoder.decode(ByteBuffer.wrap(bytes)).toString()
     } catch (_: java.nio.charset.CharacterCodingException) {
         throw IllegalArgumentException("O cadastro contém dados UTF-8 inválidos")
     }
-    return parseDocuments(decoded)
 }
 
 /** Replace an existing TSV only after successful validation and temporary write. */
@@ -501,7 +547,7 @@ private val CLI_HELP = """
     Uso: java -jar app.jar COMANDO ...
 
     Consultar:
-      validar ARQUIVO.tsv
+      validar ARQUIVO.tsv [--diagnosticos]
       listar DATA ARQUIVO.tsv [FILTROS] [--limite N --pagina N]
       relatorio DATA ARQUIVO.tsv [FILTROS] [--sem-categorias]
       calendario DATA ARQUIVO.tsv [FILTROS] [--sem-notas] [--saida DESTINO.ics] [--sobrescrever]
@@ -518,6 +564,7 @@ private val CLI_HELP = """
       --status vencido|vence-hoje|proximo|em-dia.
     Datas AAAA-MM-DD. Próximos são os dias 1 a N, excluindo hoje.
     --atencao inclui vencidos, hoje e próximos. --sem-notas não oculta títulos e categorias.
+    --diagnosticos lista a primeira falha de cada linha em TSV, sem seus valores.
     --saida cria um novo arquivo; use --sobrescrever apenas para substituição intencional.
     --self-test executa verificações; --help ou -h mostra esta ajuda.
     Saída: 0 = sucesso; 2 = erro de uso, entrada ou operação.
@@ -531,8 +578,11 @@ fun executeCommand(args: Array<String>): String {
     }
     return when (args[0]) {
         "validar" -> {
-            require(args.size == 2) { "Uso: validar arquivo.tsv" }
-            "Documentos válidos: ${readDocuments(File(args[1])).size}\n"
+            require(args.size == 2 || (args.size == 3 && args[2] == "--diagnosticos")) {
+                "Uso: validar arquivo.tsv [--diagnosticos]"
+            }
+            val file = File(args[1])
+            if (args.size == 3) diagnosticReport(file) else "Documentos válidos: ${readDocuments(file).size}\n"
         }
         "calendario" -> {
             require(args.size >= 3) {
@@ -639,6 +689,9 @@ fun main(args: Array<String>) {
             return
         }
         print(executeCommand(args))
+    } catch (error: InvalidRows) {
+        print(error.report)
+        kotlin.system.exitProcess(2)
     } catch (error: Exception) {
         val message = when (error) {
             is IOException -> "Falha de leitura ou gravação; confira as permissões, o diretório e o sistema de arquivos"

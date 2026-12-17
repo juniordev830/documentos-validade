@@ -638,14 +638,17 @@ fun main(args: Array<String>) {
             DocumentTests.runAll()
             return
         }
-        print(executeCommand(args))
+        // CLI protocols stay UTF-8 even on JDK 17 under a non-UTF-8 locale.
+        System.out.write(executeCommand(args).toByteArray(StandardCharsets.UTF_8))
+        System.out.flush()
     } catch (error: Exception) {
         val message = when (error) {
             is IOException -> "Falha de leitura ou gravação; confira as permissões, o diretório e o sistema de arquivos"
             is IllegalArgumentException -> error.message ?: "Entrada inválida"
             else -> "Falha ao executar o comando"
         }
-        System.err.println("Erro: $message")
+        System.err.write("Erro: $message${System.lineSeparator()}".toByteArray(StandardCharsets.UTF_8))
+        System.err.flush()
         kotlin.system.exitProcess(2)
     }
 }

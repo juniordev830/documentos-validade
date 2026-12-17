@@ -20,9 +20,9 @@ EXTENDED = ("titulo\tvalidade\tcategoria\tnotas\tlembrete_dias\n"
             "Seguro Nuvem\t2027-01-31\tEquipe\tNOTA_INTERNA_E\t30\n").encode()
 
 
-def run(*args):
+def run(*args, env=None):
     return subprocess.run(["java", "-jar", str(JAR), *map(str, args)],
-                          capture_output=True, timeout=30)
+                          capture_output=True, timeout=30, env=env)
 
 
 class Cli(unittest.TestCase):
@@ -55,6 +55,23 @@ class Cli(unittest.TestCase):
         self.assertEqual(re.findall(r"^TRIGGER:(.*)\r$", text, re.M), ["-P7D", "-P15D"])
         self.assertNotIn("NOTA_INTERNA", text)
         self.assertEqual(hashlib.sha256(self.src.read_bytes()).digest(), before)
+
+    def test_utf8_stdout_and_stderr_under_ascii_locale(self):
+        env = {**os.environ, "LC_ALL": "C",
+               "JAVA_TOOL_OPTIONS": "-Dfile.encoding=US-ASCII -Dstdout.encoding=US-ASCII -Dstderr.encoding=US-ASCII"}
+        self.src.write_text("titulo\tvalidade\nLicença 🚲\t2027-01-01\n", encoding="utf-8")
+        original = self.src.read_bytes()
+        ics = run("calendario", DATE, self.src, "--sem-notas", env=env)
+        self.assertEqual(ics.returncode, 0, ics.stderr)
+        self.assertIn("SUMMARY:Licença 🚲\r\n".encode(), ics.stdout)
+        listed = run("listar", DATE, self.src, env=env)
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        self.assertIn("Licença 🚲\t2027-01-01".encode(), listed.stdout)
+        invalid = run("listar", "2027-02-30", self.src, env=env)
+        self.assertEqual(invalid.returncode, 2)
+        self.assertEqual(invalid.stdout, b"")
+        self.assertIn("inválid".encode(), invalid.stderr)
+        self.assertEqual(self.src.read_bytes(), original)
 
     def test_writer_lock_preserves_successful_changes(self):
         base = HEADER + b"".join(f"Base {i:04}\t2027-01-01\n".encode() for i in range(1000))

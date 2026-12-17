@@ -1,12 +1,19 @@
 import java.io.File
+import java.io.IOException
+import java.nio.channels.Channels
+import java.nio.channels.FileChannel
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption.*
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
@@ -16,6 +23,8 @@ private const val MAX_DOCUMENTS = 10_000
 private const val MAX_FILE_BYTES = 2_000_000L
 private const val HEADER = "titulo\tvalidade\tcategoria\tnotas\tlembrete_dias"
 private val CATEGORY_ORDER = String.CASE_INSENSITIVE_ORDER
+private val ICS_TIMESTAMP = DateTimeFormatter.ofPattern("uuuuMMdd'T'HHmmss'Z'", java.util.Locale.ROOT)
+    .withZone(ZoneOffset.UTC)
 
 /** A due date and its optional grouping, notes and advance reminder. */
 data class Document(
@@ -115,47 +124,101 @@ fun serializeDocuments(documents: List<Document>): String {
     return output
 }
 
+/** Reject symbolic components, not just a link at the final filename.
+ * Caller must still control the directory: classification of ancestors is not atomic with opening.
+ */
+private fun checkedPath(file: File): Path {
+    val absolute = file.toPath().toAbsolutePath()
+    var current = absolute.root
+    for (component in absolute) {
+        current = current.resolve(component)
+        require(!Files.isSymbolicLink(current)) { "Caminho simbólico não permitido" }
+    }
+    return absolute.normalize()
+}
+
 fun readDocuments(file: File): List<Document> {
-    require(file.isFile) { "Arquivo não encontrado: ${file.path}" }
-    val bytes = file.inputStream().use { it.readNBytes(MAX_FILE_BYTES.toInt() + 1) }
+    val path = checkedPath(file)
+    require(Files.isRegularFile(path, NOFOLLOW_LINKS)) { "O cadastro deve ser um arquivo comum existente" }
+    val bytes = Files.newByteChannel(path, READ, NOFOLLOW_LINKS).use {
+        Channels.newInputStream(it).readNBytes(MAX_FILE_BYTES.toInt() + 1)
+    }
     require(bytes.size.toLong() <= MAX_FILE_BYTES) { "Arquivo TSV excede 2 MB" }
     val decoder = StandardCharsets.UTF_8.newDecoder()
         .onMalformedInput(CodingErrorAction.REPORT)
         .onUnmappableCharacter(CodingErrorAction.REPORT)
-    return parseDocuments(decoder.decode(ByteBuffer.wrap(bytes)).toString())
+    val decoded = try {
+        decoder.decode(ByteBuffer.wrap(bytes)).toString()
+    } catch (_: java.nio.charset.CharacterCodingException) {
+        throw IllegalArgumentException("O cadastro contém dados UTF-8 inválidos")
+    }
+    return parseDocuments(decoded)
 }
 
 /** Replace an existing TSV only after successful validation and temporary write. */
 fun saveDocuments(file: File, documents: List<Document>) {
-    replaceLocalFile(file.toPath().toAbsolutePath(), serializeDocuments(documents))
+    replaceLocalFile(checkedPath(file), serializeDocuments(documents))
 }
 
-private fun replaceLocalFile(target: Path, text: String) {
+/** Keep a stable sidecar inode: deleting it would permit asynchronous writers to lock different inodes. */
+private fun editDocuments(file: File, allowCreate: Boolean = false, transform: (List<Document>) -> List<Document>) {
+    val target = checkedPath(file)
     val directory = target.parent
-    require(!Files.isSymbolicLink(target)) { "Destino simbólico não permitido" }
-    require(Files.isDirectory(directory)) { "Diretório de destino inexistente" }
+    require(directory != null && Files.isDirectory(directory)) { "Diretório de destino inexistente" }
+    val lock = directory.resolve(".${target.fileName}.documentos.lock")
+    require(!Files.exists(lock, NOFOLLOW_LINKS) || Files.isRegularFile(lock, NOFOLLOW_LINKS)) {
+        "O arquivo de bloqueio não é um arquivo comum"
+    }
+    FileChannel.open(lock, CREATE, WRITE, NOFOLLOW_LINKS).use { channel ->
+        channel.lock().use {
+            val current = if (allowCreate && Files.notExists(target, NOFOLLOW_LINKS)) emptyList()
+                else readDocuments(target.toFile())
+            saveDocuments(target.toFile(), transform(current))
+        }
+    }
+}
+
+private fun replaceLocalFile(target: Path, text: String, overwrite: Boolean = true) {
+    val directory = target.parent
+    require(directory != null && Files.isDirectory(directory)) { "Diretório de destino inexistente" }
+    require(!Files.exists(target, NOFOLLOW_LINKS) || Files.isRegularFile(target, NOFOLLOW_LINKS)) {
+        "Destino deve ser um arquivo comum"
+    }
     val temporary = Files.createTempFile(directory, ".documentos-", ".tmp")
     try {
-        Files.writeString(temporary, text, StandardCharsets.UTF_8)
-        try {
-            Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING)
+        FileChannel.open(temporary, WRITE, NOFOLLOW_LINKS).use { channel ->
+            val bytes = StandardCharsets.UTF_8.encode(text)
+            while (bytes.hasRemaining()) channel.write(bytes)
+            channel.force(true)
+        }
+        if (!overwrite) {
+            // The link publishes a complete file and atomically refuses an existing destination.
+            try {
+                Files.createLink(target, temporary)
+            } catch (_: java.nio.file.FileAlreadyExistsException) {
+                throw IllegalArgumentException("O destino já existe; use --sobrescrever se deseja substituí-lo")
+            }
+        } else {
+            try {
+                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: AtomicMoveNotSupportedException) {
+                throw IllegalArgumentException("O sistema de arquivos não permite substituição atômica")
+            }
         }
     } finally {
         Files.deleteIfExists(temporary)
     }
 }
 
-private fun saveCalendarFile(source: File, destination: File, content: String) {
-    val target = destination.toPath().toAbsolutePath()
+private fun saveCalendarFile(source: File, destination: File, content: String, overwrite: Boolean) {
     require(destination.extension.equals("ics", ignoreCase = true)) { "Use um destino .ics" }
-    require(!Files.isSymbolicLink(target)) { "Destino simbólico não permitido" }
-    if (Files.exists(target)) {
-        require(Files.isRegularFile(target)) { "Destino deve ser um arquivo comum" }
+    val target = checkedPath(destination)
+    if (Files.exists(target, NOFOLLOW_LINKS)) {
+        require(Files.isRegularFile(target, NOFOLLOW_LINKS)) { "Destino deve ser um arquivo comum" }
         require(!Files.isSameFile(source.toPath(), target)) { "Origem e destino devem ser diferentes" }
+        require(overwrite) { "O destino já existe; use --sobrescrever se deseja substituí-lo" }
     }
-    replaceLocalFile(target, content)
+    replaceLocalFile(target, content, overwrite)
 }
 
 fun addDocument(documents: List<Document>, document: Document): List<Document> =
@@ -304,6 +367,7 @@ private fun renderCalendar(documents: List<Document>, today: LocalDate, includeN
     }
     validateCollection(documents)
     val fmt = DateTimeFormatter.BASIC_ISO_DATE
+    val stamp = ICS_TIMESTAMP.format(Instant.now())
     val lines = mutableListOf(
         "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Documentos Validade//PT-BR", "CALSCALE:GREGORIAN"
     )
@@ -311,7 +375,7 @@ private fun renderCalendar(documents: List<Document>, today: LocalDate, includeN
         val uid = UUID.nameUUIDFromBytes(calendarUidKey(document).toByteArray(StandardCharsets.UTF_8))
         lines += "BEGIN:VEVENT"
         lines += "UID:$uid@documentos-validade.local"
-        lines += "DTSTAMP:${today.format(fmt)}T000000Z"
+        lines += "DTSTAMP:$stamp"
         lines += "DTSTART;VALUE=DATE:${document.date.format(fmt)}"
         lines += "DTEND;VALUE=DATE:${document.date.plusDays(1).format(fmt)}"
         lines += "SUMMARY:${escapeIcs(document.title)}"
@@ -330,13 +394,18 @@ private fun renderCalendar(documents: List<Document>, today: LocalDate, includeN
     return lines.joinToString("\r\n") { foldIcsLine(it) } + "\r\n"
 }
 
-private fun parseDay(value: String): LocalDate = LocalDate.parse(value)
+private fun parseDay(value: String): LocalDate = try {
+    LocalDate.parse(value)
+} catch (_: DateTimeParseException) {
+    throw IllegalArgumentException("Data inválida; use AAAA-MM-DD")
+}
 
 private data class QueryOptions(
     val days: Int = 30, val category: String? = null, val onlyAttention: Boolean = false,
     val onlyActiveReminders: Boolean = false, val omitNotes: Boolean = false, val outputFile: File? = null,
     val expiryRange: ClosedRange<LocalDate>? = null, val status: ExpiryStatus? = null,
-    val omitCategories: Boolean = false, val limit: Int? = null, val page: Int = 1
+    val omitCategories: Boolean = false, val limit: Int? = null, val page: Int = 1,
+    val overwrite: Boolean = false
 )
 
 private fun queryOptions(args: Array<String>, start: Int, export: Boolean = false, report: Boolean = false, list: Boolean = false): QueryOptions {
@@ -345,7 +414,7 @@ private fun queryOptions(args: Array<String>, start: Int, export: Boolean = fals
     val seen = mutableSetOf<String>()
     while (index < args.size) {
         val flag = args[index++]
-        require(seen.add(flag)) { "Opção repetida: $flag" }
+        require(seen.add(flag)) { "Opção repetida; consulte --help" }
         when (flag) {
             "--dias" -> {
                 val days = args.getOrNull(index++)?.toIntOrNull()
@@ -396,9 +465,14 @@ private fun queryOptions(args: Array<String>, start: Int, export: Boolean = fals
                 require(!name.isNullOrBlank() && !name.startsWith("--")) { "Informe o arquivo .ics de destino" }
                 options = options.copy(outputFile = File(name))
             }
-            else -> throw IllegalArgumentException("Opção desconhecida: $flag")
+            "--sobrescrever" -> {
+                require(export) { "A opção --sobrescrever é exclusiva de calendario" }
+                options = options.copy(overwrite = true)
+            }
+            else -> throw IllegalArgumentException("Opção desconhecida; consulte --help")
         }
     }
+    require(!options.overwrite || options.outputFile != null) { "Informe --saida ao solicitar --sobrescrever" }
     require("--pagina" !in seen || options.limit != null) { "Informe --limite ao solicitar uma página" }
     return options
 }
@@ -417,12 +491,41 @@ private fun documentFromArgs(args: Array<String>, start: Int): Document {
         args[start], parseDay(args[start + 1]),
         args.getOrNull(start + 2) ?: "Geral",
         args.getOrNull(start + 3) ?: "",
-        args.getOrNull(start + 4)?.toInt() ?: 0
+        args.getOrNull(start + 4)?.let { it.toIntOrNull()
+            ?: throw IllegalArgumentException("Lembrete inválido; use um inteiro de 0 a 365") } ?: 0
     ).validated()
 }
 
+private val CLI_HELP = """
+    Documentos e Validade | CLI Kotlin
+    Uso: java -jar app.jar COMANDO ...
+
+    Consultar:
+      validar ARQUIVO.tsv
+      listar DATA ARQUIVO.tsv [FILTROS] [--limite N --pagina N]
+      relatorio DATA ARQUIVO.tsv [FILTROS] [--sem-categorias]
+      calendario DATA ARQUIVO.tsv [FILTROS] [--sem-notas] [--saida DESTINO.ics] [--sobrescrever]
+      DATA ARQUIVO.tsv   formato legado: calendário completo em stdout
+
+    Alterar:
+      adicionar ARQUIVO.tsv TITULO DATA [CATEGORIA] [NOTAS] [LEMBRETE]
+      atualizar ARQUIVO.tsv TITULO DATA_ANTIGA NOVO_TITULO NOVA_DATA [CATEGORIA] [NOTAS] [LEMBRETE]
+      renovar ARQUIVO.tsv TITULO DATA_ANTIGA NOVA_DATA
+      remover ARQUIVO.tsv TITULO DATA [--simular]
+
+    FILTROS: --dias N (padrão: 30), --categoria NOME, --atencao,
+      --lembrete-ativo, --validade-entre INÍCIO FIM,
+      --status vencido|vence-hoje|proximo|em-dia.
+    Datas AAAA-MM-DD. Próximos são os dias 1 a N, excluindo hoje.
+    --atencao inclui vencidos, hoje e próximos. --sem-notas não oculta títulos e categorias.
+    --saida cria um novo arquivo; use --sobrescrever apenas para substituição intencional.
+    --self-test executa verificações; --help ou -h mostra esta ajuda.
+    Saída: 0 = sucesso; 2 = erro de uso, entrada ou operação.
+""".trimIndent() + "\n"
+
 fun executeCommand(args: Array<String>): String {
-    require(args.isNotEmpty()) { "Informe um comando; veja README.md" }
+    require(args.isNotEmpty()) { "Informe um comando; consulte --help" }
+    if (args.size == 1 && args[0] in setOf("--help", "-h")) return CLI_HELP
     if (args.size == 2 && runCatching { parseDay(args[0]) }.isSuccess) {
         return calendar(readDocuments(File(args[1])), parseDay(args[0]))
     }
@@ -433,7 +536,7 @@ fun executeCommand(args: Array<String>): String {
         }
         "calendario" -> {
             require(args.size >= 3) {
-                "Uso: calendario DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao] [--lembrete-ativo] [--validade-entre INÍCIO FIM] [--status SITUAÇÃO] [--sem-notas] [--saida arquivo.ics]"
+                "Uso: calendario DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao] [--lembrete-ativo] [--validade-entre INÍCIO FIM] [--status SITUAÇÃO] [--sem-notas] [--saida arquivo.ics] [--sobrescrever]"
             }
             val today = parseDay(args[1])
             val options = queryOptions(args, 3, export = true)
@@ -444,7 +547,7 @@ fun executeCommand(args: Array<String>): String {
             ).map { it.document }
             val content = renderCalendar(selected, today, includeNotes = !options.omitNotes)
             if (options.outputFile == null) content else {
-                saveCalendarFile(input, options.outputFile, content)
+                saveCalendarFile(input, options.outputFile, content, options.overwrite)
                 "Calendário salvo\n"
             }
         }
@@ -485,8 +588,8 @@ fun executeCommand(args: Array<String>): String {
         "adicionar" -> {
             require(args.size >= 4) { "Uso: adicionar arquivo.tsv TITULO DATA [CATEGORIA] [NOTAS] [LEMBRETE]" }
             val file = File(args[1])
-            val current = if (file.exists()) readDocuments(file) else emptyList()
-            saveDocuments(file, addDocument(current, documentFromArgs(args, 2)))
+            val document = documentFromArgs(args, 2)
+            editDocuments(file, allowCreate = true) { addDocument(it, document) }
             "Documento adicionado\n"
         }
         "remover" -> {
@@ -494,11 +597,12 @@ fun executeCommand(args: Array<String>): String {
                 "Uso: remover arquivo.tsv TITULO DATA [--simular]"
             }
             val file = File(args[1])
-            val remaining = removeDocument(readDocuments(file), args[2], parseDay(args[3]))
+            val date = parseDay(args[3])
             if (args.size == 5) {
+                removeDocument(readDocuments(file), args[2], date)
                 "Simulação: 1 documento seria removido; cadastro não alterado\n"
             } else {
-                saveDocuments(file, remaining)
+                editDocuments(file) { removeDocument(it, args[2], date) }
                 "Documento removido\n"
             }
         }
@@ -508,21 +612,23 @@ fun executeCommand(args: Array<String>): String {
             val originalDate = parseDay(args[3])
             val newDate = parseDay(args[4])
             require(newDate > originalDate) { "A nova validade deve ser posterior à atual" }
-            val current = readDocuments(file)
             val key = documentKey(Document(args[2], originalDate))
-            val existing = current.firstOrNull { documentKey(it) == key }
-                ?: throw IllegalArgumentException("Documento não encontrado")
-            saveDocuments(file, updateDocument(current, existing.title, originalDate, existing.copy(date = newDate)))
+            editDocuments(file) { current ->
+                val existing = current.firstOrNull { documentKey(it) == key }
+                    ?: throw IllegalArgumentException("Documento não encontrado")
+                updateDocument(current, existing.title, originalDate, existing.copy(date = newDate))
+            }
             "Documento renovado\n"
         }
         "atualizar" -> {
             require(args.size >= 6) { "Uso: atualizar arquivo.tsv TITULO DATA_ANTIGA NOVO_TITULO NOVA_DATA [CATEGORIA] [NOTAS] [LEMBRETE]" }
             val file = File(args[1])
             val replacement = documentFromArgs(args, 4)
-            saveDocuments(file, updateDocument(readDocuments(file), args[2], parseDay(args[3]), replacement))
+            val originalDate = parseDay(args[3])
+            editDocuments(file) { updateDocument(it, args[2], originalDate, replacement) }
             "Documento atualizado\n"
         }
-        else -> throw IllegalArgumentException("Comando desconhecido: ${args[0]}")
+        else -> throw IllegalArgumentException("Comando desconhecido; consulte --help")
     }
 }
 
@@ -534,7 +640,12 @@ fun main(args: Array<String>) {
         }
         print(executeCommand(args))
     } catch (error: Exception) {
-        System.err.println("Erro: ${error.message}")
+        val message = when (error) {
+            is IOException -> "Falha de leitura ou gravação; confira as permissões, o diretório e o sistema de arquivos"
+            is IllegalArgumentException -> error.message ?: "Entrada inválida"
+            else -> "Falha ao executar o comando"
+        }
+        System.err.println("Erro: $message")
         kotlin.system.exitProcess(2)
     }
 }

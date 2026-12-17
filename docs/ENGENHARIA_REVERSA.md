@@ -2,17 +2,17 @@
 
 ## Objetivo e fluxo
 
-Controle de vencimentos e exportação iCalendar. Main.kt adapta entradas de terminal ao cadastro e às saídas de calendário. Tests.kt cobre validação, dados versionados e alterações.
+Controle de vencimentos e exportação iCalendar. Main.kt adapta entradas de terminal ao cadastro e às saídas de calendário. Tests.kt cobre validação, operações TSV, consultas, relatórios e iCalendar.
 
 **Tecnologias identificadas** · Kotlin.
 
-**Revisão de referência** · `ccd1f924a2fd`.
+**Revisão inicial deste guia** · `ccd1f924a2fd`. Para o fluxo atual, consulte a [arquitetura](../ARQUITETURA.md).
 
 ## Mapa do código
 
 | Caminho | Papel de leitura | Símbolos selecionados |
 | --- | --- | --- |
-| [Main.kt](../Main.kt) | Implementação | `validateText`, `parseDay`, `optionalDays`, `documentFromArgs` |
+| [Main.kt](../Main.kt) | Implementação | `executeCommand`, `readDocuments`, `listDocuments`, `renderCalendar`, `saveDocuments` |
 | [Tests.kt](../Tests.kt) | Implementação | `assertThat`, `assertEquals`, `assertFails`, `fixture`, `testValidation`, `testTsv`, `testMutations`, `testStatusAndReport`, `testCalendar` |
 
 ## Configuração e referências
@@ -23,7 +23,7 @@ Referências existentes: [ARQUITETURA.md](../ARQUITETURA.md), [docs/GUIA_DE_VALI
 
 1. Comece pelo fluxo descrito acima e localize seus pontos de entrada no mapa. Acompanhe uma entrada válida até a transformação ou a resposta.
 2. Abra um teste relacionado ao fluxo e descreva qual regra ele protege. Compare o tratamento esperado para entradas válidas, inválidas e nos limites.
-3. Ao adicionar uma regra, determine qual módulo controla o dado e cubra o caso nesse nível. Em seguida, confira o efeito no comando, na API ou na interface de entrada.
+3. Ao adicionar uma regra, determine qual módulo controla o dado e cubra o caso nesse nível. Em seguida, confira o efeito no comando e na saída do terminal.
 
 **Pergunta de entrevista**
 

@@ -1,0 +1,63 @@
+# Documents and Expiry
+
+[Leia em português](README.md) · [Architecture (Portuguese)](ARQUITETURA.md)
+
+A local Kotlin/JVM command-line tool to manage expiry dates in a TSV file, check upcoming expirations and export iCalendar (.ics) events. It does not contact your calendar, send notifications itself, or transmit records over the network. The command names, column headers and diagnostic output are in Portuguese.
+
+## Quick start
+
+Use JDK 17+ and Kotlin 2.1.0 or compatible. From the repository root:
+
+```sh
+kotlinc Main.kt Tests.kt -include-runtime -d app.jar
+java -jar app.jar --self-test
+java -jar app.jar validar examples/documentos.tsv
+java -jar app.jar listar 2026-11-08 examples/documentos.tsv
+java -jar app.jar relatorio 2026-11-08 examples/documentos.tsv --sem-categorias
+java -jar app.jar calendario 2026-11-08 examples/documentos.tsv --sem-notas > validade.ics
+```
+
+`validar` checks the entire TSV and prints only the number of valid documents. `listar` prints a filtered TSV; `relatorio` prints counts; `calendario` generates events for manual import. The reference date establishes classifications and the iCalendar timestamp.
+
+## Editing safely
+
+| Command | Purpose |
+| --- | --- |
+| `adicionar` | Add a document and create the file when needed. |
+| `atualizar` | Replace a document identified by its current title and expiry date. |
+| `renovar` | Move the expiry to a later date, retaining the other fields. |
+| `remover --simular` | Preview removal without writing the TSV. |
+| `remover` | Remove the selected document. |
+
+Use the [complete command reference](README.md#comandos) for argument order, filters and shell examples. Start with a copied synthetic TSV. A legacy file uses `titulo` and `validade`; the extended format adds `categoria`, `notas` and `lembrete_dias`. See the [file format and limits](README.md#formato-de-arquivo).
+
+A TSV or calendar can expose titles, categories and, unless omitted, notes. `--sem-notas` is not anonymization. Do not publish real copies or sync generated calendars to another service without checking what they contain. The project does not provide encryption or multi-user storage.
+
+## Project status
+
+The current implementation is the CLI; Compose and Room are proposals, not dependencies. See the [source map](README.md#arquitetura-e-fluxo-do-cadastro) and [validation guide](docs/GUIA_DE_VALIDACAO.md). No license is specified in this repository.
+
+
+## Safety and contribution
+
+Run `java -jar app.jar --help` for command syntax and
+`python3 tests/test_cli.py app.jar -v` after the Kotlin self-tests. The CLI
+returns 0 on success or 2 on invalid input, usage or operation failure.
+
+CLI edits lock a persistent sidecar file in the same folder and validate the
+complete new catalogue before atomically replacing the previous file. Use a
+trusted local directory and do not remove the lock during active operations.
+An editor outside this CLI does not share the lock. Query commands and dry
+runs leave the TSV unchanged. A named calendar output must be new unless you
+explicitly add `--sobrescrever`. The filesystem must support hard links for
+new calendar outputs and atomic replacement for edits. Calendar exports can
+still contain titles and categories with `--sem-notas`; use aggregate
+`relatorio --sem-categorias` when private values are not needed.
+
+Calendar import and notification behavior depends on the client; Google,
+Apple and Outlook were not tested. Use synthetic fixtures when contributing
+or reporting a problem. See [contribution guidance](CONTRIBUTING.md) and
+[security notes](SECURITY.md).
+
+See the [performance methodology and results](docs/DESEMPENHO.md) for five
+synthetic data sizes. These measurements are not deployment guarantees.

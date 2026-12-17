@@ -1,30 +1,45 @@
 # Guia técnico — Documentos e Validade
 
-## Estado atual
-
-Ferramenta Kotlin para datas de validade e exportação simples iCalendar, sem notificações automáticas.
-
-## Referências de código
-
-`Main.kt`, `examples/documentos.tsv` e `ARQUITETURA.md`.
-
 ## Validar mudanças
 
-Compilar `kotlinc Main.kt -include-runtime -d app.jar`; executar demo/teste conforme instruções do README.
+Use JDK 17+ e Kotlin 2.1.0 ou compatível. A partir da raiz:
 
-Usar somente dados fictícios e registrar comandos executados com resultados no PR. A mera presença de um teste no repositório não comprova que ele passou.
+```sh
+kotlinc Main.kt Tests.kt -include-runtime -d app.jar
+java -jar app.jar --self-test
+java -jar app.jar validar examples/documentos.tsv
+java -jar app.jar listar 2026-11-08 examples/documentos.tsv
+java -jar app.jar relatorio 2026-11-08 examples/documentos.tsv --sem-categorias
+```
+
+O [CI](../.github/workflows/ci.yml) também exercita o .ics e a compatibilidade da CLI. A presença de um teste no repositório não comprova que ele passou; registre o comando e o resultado da execução no PR.
 
 ## Cenários de regressão
 
-Validar data inexistente, caractere de controle em título, saída .ics com escape correto, documento vencido e ordenação.
-
-## Próximo incremento
-
-Alarmes e calendário compartilhado não existem nesta versão. Próximo incremento: teste de importação do ICS em leitores externos.
+- **Validação:** catálogo vazio com cabeçalho, data impossível, texto com controle, UTF-8 inválido, duplicatas e limite de arquivo. Não use cadastros reais.
+- **Somente leitura:** `validar`, `listar`, `relatorio` e `remover --simular` não devem regravar o TSV. Use uma cópia temporária e compare os bytes antes e depois.
+- **Alteração:** efetue cadastro, renovação e remoção numa cópia; confira o cabeçalho e valide novamente. Um comando inválido deve deixar o cadastro anterior intacto.
+- **Calendário:** confira eventos de dia inteiro, escape, CRLF e notas omitidas quando solicitado. A importação num leitor real é uma verificação manual separada; comportamento de notificações depende do leitor.
 
 ## Critérios de revisão
 
-- [ ] Código e documentação refletem o mesmo comportamento.
-- [ ] Casos de fronteira estão protegidos por teste ou roteiro de validação.
-- [ ] Arquivos e saídas geradas ficam fora do versionamento, quando contêm dados privados.
-- [ ] Mudanças passam por branch e PR, sem integração automática.
+- [ ] Código, exemplos e documentação refletem o mesmo comportamento.
+- [ ] Casos de fronteira têm teste ou roteiro objetivo.
+- [ ] Arquivos privados e calendários gerados não entram no versionamento.
+- [ ] PR e checks são revisados antes de integração.
+
+[Voltar ao README](../README.md) · [Arquitetura](../ARQUITETURA.md)
+
+
+## Integração com processos reais
+
+```sh
+python3 tests/test_cli.py app.jar -v
+```
+
+A suíte inicia JVMs independentes sobre um cadastro fictício, confere o
+resultado de cada escrita e valida a contagem e os títulos preservados.
+Também compara os cinco registros da demonstração, verifica o SHA-256
+inalterado durante consultas, testa links e sobrescrita e cobre 9.999,
+10.000 e 10.001 documentos e 1.999.999, 2.000.000 e 2.000.001 bytes.
+Sem dados reais, data de referência do teste fixada em 2026-12-31.

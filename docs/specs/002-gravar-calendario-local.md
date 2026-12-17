@@ -15,3 +15,12 @@ responsabilidade do exportador.
   Opções ausentes, repetidas ou usadas em outro comando falham normalmente.
 - Sem a opção, inclusive no formato legado, a saída ICS segue no terminal.
   A operação é local; não importa eventos nem sincroniza calendários.
+
+
+## Contrato de proteção contra sobrescrita
+
+Um nome novo é obrigatório por padrão. Para substituir calendário existente,
+combine `--saida` e `--sobrescrever`. Origem e destino não podem apontar ao
+mesmo arquivo. A falha de validação ou falta de suporte ao método de gravação
+não autoriza alternativa não atômica. Links simbólicos são rejeitados. Use
+um diretório local sob controle do operador.

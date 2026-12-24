@@ -88,8 +88,8 @@ private fun parseRow(line: String, columns: Int): Document {
     val cells = line.split('\t')
     require(cells.size == columns) { "quantidade de colunas inválida" }
     val date = try {
-        LocalDate.parse(cells[1])
-    } catch (failure: DateTimeParseException) {
+        parseDay(cells[1])
+    } catch (failure: IllegalArgumentException) {
         throw IllegalArgumentException("Validade inválida; use AAAA-MM-DD", failure)
     }
     return Document(
@@ -459,10 +459,17 @@ private fun renderCalendar(documents: List<Document>, today: LocalDate, includeN
     return lines.joinToString("\r\n") { foldIcsLine(it) } + "\r\n"
 }
 
-private fun parseDay(value: String): LocalDate = try {
-    LocalDate.parse(value)
-} catch (_: DateTimeParseException) {
-    throw IllegalArgumentException("Data inválida; use AAAA-MM-DD")
+private val CIVIL_DATE = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+private fun parseDay(value: String): LocalDate {
+    require(CIVIL_DATE.matches(value)) { "Data inválida; use AAAA-MM-DD" }
+    val day = try {
+        LocalDate.parse(value)
+    } catch (_: DateTimeParseException) {
+        throw IllegalArgumentException("Data inválida; use AAAA-MM-DD")
+    }
+    require(day.year in 1..9999) { "Data inválida; use AAAA-MM-DD com ano de 0001 a 9999" }
+    return day
 }
 
 private enum class ReportFormat { TEXT, JSON, CSV, MARKDOWN }
@@ -620,7 +627,8 @@ private val CLI_HELP = """
     FILTROS: --dias N (padrão: 30), --categoria NOME, --atencao,
       --lembrete-ativo, --validade-entre INÍCIO FIM,
       --status vencido|vence-hoje|proximo|em-dia.
-    Datas AAAA-MM-DD. Próximos são os dias 1 a N, excluindo hoje.
+    Datas AAAA-MM-DD (anos 0001 a 9999; validade cadastrada: 1900 a 9998).
+    Próximos são os dias 1 a N, excluindo hoje.
     --atencao inclui vencidos, hoje e próximos. --sem-notas não oculta títulos e categorias.
     --diagnosticos lista a primeira falha de cada linha em TSV, sem seus valores.
     --saida cria um novo arquivo; use --sobrescrever apenas para substituição intencional.

@@ -17,7 +17,7 @@ java -jar app.jar relatorio 2026-11-08 examples/documentos.tsv --sem-categorias
 java -jar app.jar calendario 2026-11-08 examples/documentos.tsv --sem-notas > validade.ics
 ```
 
-`validar` checks the entire TSV and prints only the number of valid documents. `listar` prints a filtered TSV; `relatorio` prints counts; `calendario` generates events for manual import. The reference date establishes classifications and the iCalendar timestamp.
+`validar` checks the entire TSV and prints only the number of valid documents. `listar` prints a filtered TSV; `relatorio` prints counts; `calendario` generates events for manual import. The reference date establishes classifications; the iCalendar DTSTAMP is the actual UTC generation time. All CLI dates use exactly YYYY-MM-DD (years 0001–9999); stored expiry dates remain limited to 1900–9998.
 
 ## Editing safely
 
@@ -69,6 +69,6 @@ to stderr. The original `validar` command is unchanged.
 
 ### Reports in JSON, CSV or Markdown
 
-Add \`--formato json\`, \`--formato csv\` or \`--formato markdown\` to \`relatorio\`. These formats return the reference date, window and aggregate counts without titles, categories or notes. Existing filters still work; use \`listar\` for individual records. Omitting \`--formato\` preserves the original text output.
+Add `--formato json`, `--formato csv` or `--formato markdown` to `relatorio`. These formats return the reference date, window and aggregate counts without titles, categories or notes. Existing filters still work; use `listar` for individual records. Omitting `--formato` preserves the original text output.
 
 For automated triage, `validar FILE.tsv --diagnosticos-json` returns line, status and reason without copying input values. `DATA_NAO_IDENTIFICADA` means an empty expiry date; `DADOS_INCONSISTENTES` covers other row errors. Exit 2 with JSON means the rows need review; fatal file errors still go to stderr. The source TSV is never changed.

@@ -59,6 +59,34 @@ class Cli(unittest.TestCase):
         self.assertNotIn("NOTA_INTERNA", text)
         self.assertEqual(hashlib.sha256(self.src.read_bytes()).digest(), before)
 
+    def test_civil_date_contract_is_shared_between_commands(self):
+        original = self.src.read_bytes()
+        output = self.dir / "previous.ics"
+        output.write_bytes(b"previous")
+        for day in ("0000-01-01", "+10000-01-01", "-0001-01-01",
+                    "+02026-12-31", "2027-02-29", "2026-1-01"):
+            for command in ("listar", "relatorio", "calendario"):
+                with self.subTest(command=command, day=day):
+                    flags = ("--saida", output, "--sobrescrever") if command == "calendario" else ()
+                    self.check(command, day, self.src, *flags, status=2)
+                    self.assertEqual(output.read_bytes(), b"previous")
+            self.check(day, self.src, status=2)
+        for day in ("0000-01-01", "+10000-01-01", "+02026-12-31"):
+            self.check("relatorio", DATE, self.src, "--validade-entre", day,
+                       "9999-12-31", status=2)
+        for day, expected in (("0001-01-01", 5), ("9999-12-31", 0)):
+            report = json.loads(self.check("relatorio", day, self.src, "--formato", "json"))
+            self.assertEqual(report["data_referencia"], day)
+            self.assertEqual(report["em_dia"], expected)
+            self.assertIn("BEGIN:VCALENDAR", self.check("calendario", day, self.src))
+        self.assertEqual(self.src.read_bytes(), original)
+        self.src.write_bytes(HEADER + b"Ficticio\t+02027-01-01\n")
+        self.check("validar", self.src, status=2)
+        result = run("validar", self.src, "--diagnosticos-json")
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(json.loads(result.stdout)[0]["linha"], 2)
+        self.assertNotIn(b"Ficticio", result.stdout)
+
     def test_utf8_stdout_and_stderr_under_ascii_locale(self):
         env = {**os.environ, "LC_ALL": "C",
                "JAVA_TOOL_OPTIONS": "-Dfile.encoding=US-ASCII -Dstdout.encoding=US-ASCII -Dstderr.encoding=US-ASCII"}

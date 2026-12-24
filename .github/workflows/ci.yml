@@ -105,6 +105,10 @@ jobs:
           PY
       - name: Verificar integridade, concorrência, limites e calendário
         run: python3 tests/test_cli.py app.jar -v
+      - name: Verificar candidato local reproduzível
+        env:
+          KOTLINC: /tmp/kotlin-tools/kotlinc/bin/kotlinc
+        run: python3 tests/test_candidate.py -v
 
   test:
     name: test

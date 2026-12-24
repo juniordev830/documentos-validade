@@ -19,6 +19,19 @@ java -jar app.jar calendario 2026-11-08 examples/documentos.tsv --sem-notas > va
 
 `validar` checks the entire TSV and prints only the number of valid documents. `listar` prints a filtered TSV; `relatorio` prints counts; `calendario` generates events for manual import. The reference date establishes classifications; the iCalendar DTSTAMP is the actual UTC generation time. All CLI dates use exactly YYYY-MM-DD (years 0001–9999); stored expiry dates remain limited to 1900–9998.
 
+## Local release candidate
+
+With Python 3, Kotlin 2.1.0 and JDK 17 or 21 installed, create an output parent
+and run `mkdir -p build && python3 scripts/build_candidate.py build/candidate`.
+The script builds and self-tests a standalone JAR, records source/toolchain
+metadata and SHA-256 checksums, and includes a synthetic example and
+bilingual usage guide. It never downloads, publishes or overwrites an
+existing directory. Verify with `(cd build/candidate && sha256sum -c SHA256SUMS)`.
+Run `python3 tests/test_candidate.py -v` to confirm byte-for-byte rebuilding
+on the same toolchain and execution outside the checkout. This is a local
+validation candidate only; project licensing and the bundled Kotlin
+runtime redistribution notices still need review.
+
 ## Editing safely
 
 | Command | Purpose |

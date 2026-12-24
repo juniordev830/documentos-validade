@@ -20,49 +20,33 @@ Ferramenta de linha de comando em Kotlin para cadastrar documentos, acompanhar v
 
 ```mermaid
 flowchart TD
-    subgraph terminal["Interface local"]
-        cli("Despacho de comandos<br/>Main.kt · executeCommand")
+    subgraph MAPA["Cadastro local · Main.kt"]
+        CLI("Comandos<br/>executeCommand")
+        TSV("Cadastro TSV<br/>examples/documentos.tsv")
+        Read("Leitura e validação<br/>readDocuments")
+        Edit("Edição sob bloqueio<br/>editDocuments")
+        Query("Filtros e totais<br/>listDocuments / buildReport")
+        ICS("Eventos iCalendar<br/>renderCalendar")
+        Save("Publicação atômica<br/>replaceLocalFile")
+        CLI -->|"consulta"| Read
+        CLI -->|"altera"| Edit
+        TSV -->|"fornece dados"| Read
+        Edit -->|"lê sob bloqueio"| Read
+        Read -->|"classifica"| Query
+        Query -->|"seleciona eventos"| ICS
+        Edit -->|"valida e grava"| Save
+        ICS -.->|"saída em arquivo"| Save
     end
-    subgraph dados["Persistência TSV"]
-        leitura("Leitura e validação<br/>Main.kt · readDocuments")
-        exemplo("Cadastro de exemplo<br/>examples/documentos.tsv")
-        transacao("Bloqueio exclusivo da edição<br/>Main.kt · editDocuments")
-        gravacao("Temporário e publicação atômica<br/>Main.kt · replaceLocalFile")
-    end
-    subgraph regras["Regras do cadastro"]
-        consulta("Classificação e filtros<br/>Main.kt · listDocuments")
-        edicao("Inclusão, edição e remoção<br/>Main.kt · add/update/removeDocument")
-    end
-    subgraph resultados["Exportação e prévia"]
-        relatorio("Totais por vencimento<br/>Main.kt · buildReport")
-        calendario("Calendário iCalendar<br/>Main.kt · renderCalendar")
-        previa("Validação ou prévia sem escrita<br/>Main.kt · validar / remover --simular")
-    end
-    cli -->|consulta ou simulação| leitura
-    cli -->|mutação solicitada| transacao
-    transacao -->|lê sob bloqueio| leitura
-    exemplo -->|fornece registros| leitura
-    leitura -->|carrega documentos| consulta
-    leitura -->|carrega cadastro existente| edicao
-    consulta -->|agrupa totais| relatorio
-    consulta -->|seleciona eventos| calendario
-    edicao -->|TSV validado sob bloqueio| gravacao
-    calendario -.->|arquivo de saída solicitado| gravacao
-    leitura -.->|validar conta registros| previa
-    edicao -.->|remoção simulada| previa
-
-    classDef interface fill:#DCECFB,stroke:#587B9A,color:#172C42
-    classDef dadosLocais fill:#DDF2E6,stroke:#498467,color:#193B2C
-    classDef dominio fill:#FBE8D7,stroke:#A07146,color:#462D1A
-    classDef saida fill:#F7DFE8,stroke:#9B6280,color:#43243A
-    class cli interface
-    class leitura,exemplo,transacao,gravacao dadosLocais
-    class consulta,edicao dominio
-    class relatorio,calendario,previa saida
-    style terminal fill:#F0F7FD,stroke:#587B9A,color:#172C42,rx:12,ry:12
-    style dados fill:#EFF8F2,stroke:#498467,color:#193B2C,rx:12,ry:12
-    style regras fill:#FFF4E8,stroke:#A07146,color:#462D1A,rx:12,ry:12
-    style resultados fill:#FDF1F5,stroke:#9B6280,color:#43243A,rx:12,ry:12
+    classDef input fill:#DCECFB,stroke:#587B9A,color:#172C42
+    classDef domain fill:#FBE8D7,stroke:#A07146,color:#462D1A
+    classDef data fill:#DDF2E6,stroke:#498467,color:#193B2C
+    classDef output fill:#F7DFE8,stroke:#9B6280,color:#43243A
+    class CLI,TSV input
+    class Read,Save data
+    class Edit,Query domain
+    class ICS output
+    style MAPA fill:#e4e8fb,stroke:#9b8cba,color:#232642
+    linkStyle default stroke:#51466e,stroke-width:2px
 ```
 
 Fontes do mapa: [CLI e regras locais](Main.kt), [cadastro TSV fictício](examples/documentos.tsv)
@@ -190,8 +174,10 @@ A exportação explícita com `calendario` aceita os mesmos filtros de
 lembretes. Títulos e categorias continuam no arquivo; confira-os antes
 de compartilhar. Sem opções, a exportação continua completa e
 compatível com o comando antigo. A data de referência do calendário deve ter
-ano de 0001 a 9999; fora dessa faixa, o programa recusa a exportação sem
-substituir um arquivo existente. Veja a
+ano de 0001 a 9999, assim como as referências de listagem, relatórios e os
+limites do filtro por validade. Todas exigem exatamente AAAA-MM-DD, sem sinal
+ou ano com mais de quatro dígitos. Datas cadastradas continuam limitadas a
+1900–9998. Entradas inválidas são recusadas sem substituir um arquivo existente. Veja a
 [especificação](docs/specs/001-calendario-seletivo.md).
 
 Prefira `--saida destino.ics` a redirecionar a saída com `>` quando quiser
@@ -315,6 +301,6 @@ Veja a [tabela completa e o comando reproduzível](docs/DESEMPENHO.md).
 
 ### Relatório em JSON, CSV ou Markdown
 
-Acrescente \`--formato json\`, \`--formato csv\` ou \`--formato markdown\` ao comando \`relatorio\`. Os três formatos são agregados: mostram a data de referência, a janela e as contagens sem títulos, categorias ou notas. Os filtros já existentes continuam válidos; para consultar documentos individuais, use \`listar\`. Sem \`--formato\`, o texto anterior permanece igual.
+Acrescente `--formato json`, `--formato csv` ou `--formato markdown` ao comando `relatorio`. Os três formatos são agregados: mostram a data de referência, a janela e as contagens sem títulos, categorias ou notas. Os filtros já existentes continuam válidos; para consultar documentos individuais, use `listar`. Sem `--formato`, o texto anterior permanece igual.
 
 Para triagem automatizada, `validar ARQUIVO.tsv --diagnosticos-json` devolve linha, situação e motivo, sem copiar valores. `DATA_NAO_IDENTIFICADA` indica validade vazia; `DADOS_INCONSISTENTES`, outros erros. Código 2 com JSON indica linhas que precisam de revisão; erros gerais continuam no stderr. O cadastro TSV nunca é alterado.

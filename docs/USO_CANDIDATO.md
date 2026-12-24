@@ -1,8 +1,9 @@
 # Documentos e Validade — candidato de validação local
 
 Não é uma publicação ou autorização de distribuição. O projeto ainda não
-declara licença própria; a biblioteca padrão Kotlin embarcada também exige
-verificação de avisos e direitos aplicáveis antes de redistribuir.
+declara licença própria. Consulte THIRD_PARTY.md e preserve os textos
+KOTLIN-*.txt, que se aplicam ao runtime embarcado, não à aplicação.
+A distribuição comercial requer decisão do proprietário e revisão final.
 
 ## Executar / Run locally
 

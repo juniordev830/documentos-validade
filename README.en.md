@@ -9,7 +9,7 @@ A local Kotlin/JVM command-line tool to manage expiry dates in a TSV file, check
 Use JDK 17+ and Kotlin 2.1.0 or compatible. From the repository root:
 
 ```sh
-kotlinc Main.kt Tests.kt -include-runtime -d app.jar
+kotlinc Main.kt Tests.kt -no-reflect -include-runtime -d app.jar
 java -jar app.jar --self-test
 java -jar app.jar validar examples/documentos.tsv
 java -jar app.jar listar 2026-11-08 examples/documentos.tsv
@@ -24,13 +24,16 @@ java -jar app.jar calendario 2026-11-08 examples/documentos.tsv --sem-notas > va
 With Python 3, Kotlin 2.1.0 and JDK 17 or 21 installed, create an output parent
 and run `mkdir -p build && python3 scripts/build_candidate.py build/candidate`.
 The script builds and self-tests a standalone JAR, records source/toolchain
-metadata and SHA-256 checksums, and includes a synthetic example and
-bilingual usage guide. It never downloads, publishes or overwrites an
+metadata and SHA-256 checksums, and includes a synthetic example,
+bilingual usage guide and verified runtime notices. Use the official Kotlin
+2.1.0 distribution including its license directory. The recipe omits the
+unused reflection runtime; see the [third-party inventory](docs/THIRD_PARTY.md).
+It never downloads, publishes or overwrites an
 existing directory. Verify with `(cd build/candidate && sha256sum -c SHA256SUMS)`.
 Run `python3 tests/test_candidate.py -v` to confirm byte-for-byte rebuilding
 on the same toolchain and execution outside the checkout. This is a local
-validation candidate only; project licensing and the bundled Kotlin
-runtime redistribution notices still need review.
+validation candidate only; project licensing requires the owner’s decision
+and a final rights/security review remains necessary.
 
 ## Editing safely
 

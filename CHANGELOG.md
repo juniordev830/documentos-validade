@@ -2,6 +2,8 @@
 
 ## Em revisão
 
+- Elimina a reflexão Kotlin não utilizada do JAR e verifica a identidade da biblioteca padrão embarcada; o candidato local inclui avisos originais e inventário de terceiros, sem licenciar o código autoral.
+
 - Receita local de candidato reproduzível com manifesto SHA-256, metadados, guia bilíngue e teste de execução fora do clone. Nenhuma publicação comercial.
 
 - Serializa edições da CLI sobre um mesmo cadastro com bloqueio lateral persistente.

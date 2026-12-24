@@ -5,7 +5,7 @@
 Use JDK 17+ e Kotlin 2.1.0 ou compatível. A partir da raiz:
 
 ```sh
-kotlinc Main.kt Tests.kt -include-runtime -d app.jar
+kotlinc Main.kt Tests.kt -no-reflect -include-runtime -d app.jar
 java -jar app.jar --self-test
 java -jar app.jar validar examples/documentos.tsv
 java -jar app.jar listar 2026-11-08 examples/documentos.tsv

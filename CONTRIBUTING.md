@@ -3,7 +3,7 @@
 Use uma branch a partir da `main`, com alterações independentes e um objetivo por commit. No PR, explique o efeito, os comandos executados e os riscos de compatibilidade. Não inclua cadastros reais, arquivos .ics pessoais, JARs de teste nem dados comerciais privados.
 
 ```sh
-kotlinc Main.kt Tests.kt -include-runtime -d app.jar
+kotlinc Main.kt Tests.kt -no-reflect -include-runtime -d app.jar
 java -jar app.jar --self-test
 python3 tests/test_cli.py app.jar -v
 ```

@@ -65,7 +65,7 @@ com Compose e Room, que não é requisito do projeto.
 JDK 17+ e compilador Kotlin 2.1.0. A validação local desta edição usou JDK 21; não foi feita em todas as versões. Na raiz do projeto:
 
 ~~~sh
-kotlinc Main.kt Tests.kt -include-runtime -d app.jar
+kotlinc Main.kt Tests.kt -no-reflect -include-runtime -d app.jar
 java -jar app.jar --self-test
 java -jar app.jar --help
 # Verifique um backup TSV sem exibir títulos, categorias ou notas.
@@ -87,14 +87,17 @@ java -jar build/candidato/app.jar --self-test
 Crie antes o diretório pai `build/` (por exemplo, `mkdir -p build`).
 `KOTLINC` pode apontar para o compilador instalado. O script não baixa
 dependências, não publica e não sobrescreve pastas existentes. Produz JAR
-autônomo, guia bilíngue, exemplo fictício, metadados e hashes. Execute
+autônomo, guia bilíngue, exemplo fictício, metadados, hashes e avisos do runtime.
+Use a distribuição oficial Kotlin 2.1.0 com os arquivos de licença intactos.
+A receita exclui o runtime de reflexão, desnecessário à CLI. Veja o
+[inventário de terceiros](docs/THIRD_PARTY.md). Execute
 `python3 tests/test_candidate.py -v` para reconstruir duas vezes no mesmo
 ambiente e verificar igualdade de bytes, integridade e execução independente
 do clone. Isso não promete igualdade entre diferentes JDKs ou plataformas.
 
 O candidato é exclusivamente de validação local; a [licença do projeto](#testes-e-contribuição)
-e os direitos/avisos de redistribuição do runtime Kotlin precisam ser
-resolvidos antes de uma publicação comercial. O pacote Agensi é distinto.
+ainda exige decisão do proprietário, e a revisão final dos direitos e
+da segurança é necessária antes de uma publicação comercial. O pacote Agensi é distinto.
 
 ## Comandos
 

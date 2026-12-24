@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "build_candidate.py"
@@ -28,12 +29,25 @@ class Candidate(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(set(p.name for p in target.iterdir()),
                                  {"app.jar", "BUILD.json", "SHA256SUMS",
-                                  "USO.md", "documentos-exemplo.tsv"})
+                                  "USO.md", "documentos-exemplo.tsv", "KOTLIN-LICENSE.txt",
+                                  "KOTLIN-COPYRIGHT.txt", "KOTLIN-NOTICE.txt",
+                                  "KOTLIN-BOOST-LICENSE.txt", "THIRD_PARTY.md"})
                 for line in (target / "SHA256SUMS").read_text().splitlines():
                     checksum, name = line.split("  ", 1)
                     self.assertEqual(digest(target / name), checksum)
                 info = json.loads((target / "BUILD.json").read_text())
                 self.assertIn("2.1.0", info["kotlin"])
+                self.assertEqual(info["runtime"]["kotlin-stdlib.jar"]["sha256"],
+                                 "d6f91b7b0f306cca299fec74fb7c34e4874d6f5ec5b925a0b4de21901e119c3f")
+                self.assertIn("-no-reflect", info["compiler_args"])
+                with ZipFile(target / "app.jar") as jar:
+                    self.assertIn("kotlin/Unit.class", jar.namelist())
+                    self.assertFalse(any(name.startswith("kotlin/reflect/jvm/internal/")
+                                         for name in jar.namelist()))
+                self.assertEqual(digest(target / "KOTLIN-LICENSE.txt"),
+                                 "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30")
+                self.assertEqual(digest(target / "KOTLIN-BOOST-LICENSE.txt"),
+                                 "8d8291caf1cee26d23acf3eb67c9f9a2d58f1c681b16a4fbe8cbfb9e3c0b5a9b")
                 self.assertEqual(info["sources"]["Main.kt"], digest(ROOT / "Main.kt"))
                 before = digest(target / "documentos-exemplo.tsv")
                 env = os.environ.copy()
@@ -43,8 +57,23 @@ class Candidate(unittest.TestCase):
                                         env=env, capture_output=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(digest(target / "documentos-exemplo.tsv"), before)
-            for name in ("app.jar", "BUILD.json", "SHA256SUMS", "USO.md",
-                         "documentos-exemplo.tsv"):
+                cli = ["java", "-jar", "app.jar"]
+                def run(*args):
+                    result = subprocess.run([*cli, *args], cwd=target, env=env,
+                                            capture_output=True, timeout=30)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    return result.stdout.decode("utf-8")
+                report = run("relatorio", "2026-11-08", "documentos-exemplo.tsv",
+                             "--sem-categorias")
+                self.assertIn("Total: 2", report)
+                run("calendario", "2026-11-08", "documentos-exemplo.tsv",
+                    "--sem-notas", "--saida", "test.ics")
+                exported = (target / "test.ics").read_bytes()
+                self.assertTrue(exported.startswith(b"BEGIN:VCALENDAR\r\n"))
+                self.assertEqual(exported.count(b"BEGIN:VEVENT\r\n"), 2)
+                self.assertEqual(digest(target / "documentos-exemplo.tsv"), before)
+                (target / "test.ics").unlink()
+            for name in sorted(p.name for p in first.iterdir()):
                 self.assertEqual(digest(first / name), digest(second / name), name)
 
     def test_refuses_existing_destination(self):

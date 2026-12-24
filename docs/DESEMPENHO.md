@@ -23,10 +23,31 @@ para alegar ganho de performance. Os testes de integração validam separadament
 os limites de 10.000 entradas e 2.000.000 bytes.
 
 ```sh
-kotlinc Main.kt Tests.kt -include-runtime -d app.jar
+kotlinc Main.kt Tests.kt -no-reflect -include-runtime -d app.jar
 kotlinc -cp app.jar tests/Benchmark.kt -d benchmark.jar
 java -Xms32m -Xmx256m -cp app.jar:benchmark.jar BenchmarkKt
 ```
 
 Em Windows, o separador de classpath é ponto e vírgula. Os números acima
 não são uma garantia de latência nem de consumo de memória em outros ambientes.
+
+## Nova medição: JAR sem runtime de reflexão
+
+Em 24/12/2026, repetimos o mesmo benchmark sintético em Linux x86-64,
+OpenJDK 21.0.13.1 e Kotlin 2.1.0; 4 aquecimentos, mediana de 9 chamadas,
+`-Xms32m -Xmx256m`. Resultados medidos em ms; bytes iguais ao cenário anterior.
+
+| Documentos | Ler/validar | Classificar | Ordenar | Relatório | Renderizar ICS |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 1,200 | 0,015 | 0,013 | 0,392 | 0,962 |
+| 100 | 1,738 | 0,085 | 0,135 | 0,495 | 2,583 |
+| 1.000 | 5,041 | 0,249 | 0,580 | 2,494 | 10,372 |
+| 5.000 | 10,412 | 1,645 | 2,341 | 9,133 | 37,459 |
+| 10.000 | 14,861 | 1,639 | 5,738 | 13,190 | 75,143 |
+
+Pico de RSS do processo filho Java medido por `resource.getrusage`:
+371.948 KiB. O ambiente compartilhado, a JIT e a coleta de lixo influenciam os
+tempos; não é um teste controlado de ganho de velocidade. A melhora
+comprovada é o tamanho do artefato: 4.851.826 para 1.775.143 bytes
+(aproximadamente 63,4% menor), com as 251 verificações internas e
+12 testes de integração da CLI aprovados sem reflexão.

@@ -74,6 +74,28 @@ java -jar app.jar validar examples/documentos.tsv
 
 A suíte automatizada executa verificações de validação, importação, persistência, comandos, classificações, relatório e iCalendar. O workflow em .github/workflows/ci.yml também valida os comandos reais contra examples/documentos.tsv.
 
+### Candidato de distribuição local (validação)
+
+Com Python 3, Kotlin 2.1.0, JDK 17 ou 21 disponíveis no PATH, execute:
+
+```sh
+python3 scripts/build_candidate.py build/candidato
+(cd build/candidato && sha256sum -c SHA256SUMS)
+java -jar build/candidato/app.jar --self-test
+```
+
+Crie antes o diretório pai `build/` (por exemplo, `mkdir -p build`).
+`KOTLINC` pode apontar para o compilador instalado. O script não baixa
+dependências, não publica e não sobrescreve pastas existentes. Produz JAR
+autônomo, guia bilíngue, exemplo fictício, metadados e hashes. Execute
+`python3 tests/test_candidate.py -v` para reconstruir duas vezes no mesmo
+ambiente e verificar igualdade de bytes, integridade e execução independente
+do clone. Isso não promete igualdade entre diferentes JDKs ou plataformas.
+
+O candidato é exclusivamente de validação local; a [licença do projeto](#testes-e-contribuição)
+e os direitos/avisos de redistribuição do runtime Kotlin precisam ser
+resolvidos antes de uma publicação comercial. O pacote Agensi é distinto.
+
 ## Comandos
 
 O comando `validar` verifica todo o TSV local sem alterar o arquivo e mostra

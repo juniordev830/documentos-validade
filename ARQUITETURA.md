@@ -30,7 +30,7 @@ lateral durante leitura, validação, transformação e escrita. A identidade da
 transação é o caminho do cadastro; processos que editam outros nomes ou não
 usam o mesmo lock não são cobertos. O editor reserva os nomes laterais, exige trava vazia e recusa aliases físicos em provedores Unix com contagem de links; novos locks POSIX têm modo 0600. O diretório deve permanecer sob controle do usuário. `replaceLocalFile` prepara e sincroniza
 um temporário no destino; em seguida, cria o nome novo sem sobrescrever ou
-substitui atomicamente quando a operação foi autorizada. O calendário é
+substitui atomicamente quando a operação foi autorizada. A substituição recusa destinos com múltiplos links físicos quando o provedor informa a contagem Unix. O calendário é
 renderizado integralmente antes de qualquer gravação e usa UTC apenas no
 `DTSTAMP`; vencimentos continuam datas civis. O design mantém dois arquivos
 Kotlin compiláveis diretamente e não exige framework ou serviço.

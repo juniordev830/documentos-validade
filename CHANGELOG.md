@@ -2,6 +2,8 @@
 
 ## Em revisão
 
+- A substituição de calendários recusa destinos com aliases físicos em sistemas que fornecem a contagem Unix, preservando todos os nomes e dados anteriores.
+
 - Recusa aliases físicos em edições quando a contagem Unix está disponível, reserva o nome da trava e cria novas travas POSIX privadas; testes de preservação e permissões.
 
 - Elimina a reflexão Kotlin não utilizada do JAR e verifica a identidade da biblioteca padrão embarcada; o candidato local inclui avisos originais e inventário de terceiros, sem licenciar o código autoral.

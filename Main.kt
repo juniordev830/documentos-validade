@@ -287,6 +287,9 @@ private fun replaceLocalFile(target: Path, text: String, overwrite: Boolean = tr
     require(!Files.exists(target, NOFOLLOW_LINKS) || Files.isRegularFile(target, NOFOLLOW_LINKS)) {
         "Destino deve ser um arquivo comum"
     }
+    // Replacing one name of an aliased file leaves the other with stale data.
+    // Apply the same single-name contract to catalogue and calendar output.
+    rejectMultipleLinks(target)
     val temporary = Files.createTempFile(directory, ".documentos-", ".tmp")
     try {
         FileChannel.open(temporary, WRITE, NOFOLLOW_LINKS).use { channel ->

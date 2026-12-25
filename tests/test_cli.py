@@ -282,6 +282,32 @@ class Cli(unittest.TestCase):
         self.assertEqual(lock.read_bytes(), b"")
         self.assertEqual(list(self.dir.glob(".documentos-*.tmp")), [])
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Unix hard-link contract")
+    def test_calendar_rejects_aliased_previous_export(self):
+        original = self.src.read_bytes()
+        previous = self.dir / "previous.ics"
+        previous.write_bytes(b"PREVIOUS_EXPORT")
+        alias = self.dir / "alternate.ics"
+        os.link(previous, alias)
+        result = run("calendario", DATE, self.src, "--saida", previous,
+                     "--sobrescrever", "--sem-notas")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.stdout, b"")
+        self.assertEqual(previous.read_bytes(), b"PREVIOUS_EXPORT")
+        self.assertTrue(os.path.samefile(previous, alias))
+        self.assertEqual(alias.read_bytes(), b"PREVIOUS_EXPORT")
+        alias.unlink()
+        result = subprocess.run(["java", "-jar", str(JAR), "calendario", DATE,
+                                 str(self.src), "--saida", str(previous),
+                                 "--sobrescrever", "--sem-notas"], capture_output=True,
+                                timeout=30, umask=0)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(previous.read_bytes().endswith(b"END:VCALENDAR\r\n"))
+        self.assertNotIn(b"NOTA_INTERNA", previous.read_bytes())
+        self.assertEqual(previous.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.src.read_bytes(), original)
+        self.assertEqual(list(self.dir.glob(".documentos-*.tmp")), [])
+
     def test_size_boundaries(self):
         for rows in (9999, 10000, 10001):
             self.src.write_bytes(HEADER + b"".join(f"Chave {i}\t2027-01-01\n".encode() for i in range(rows)))

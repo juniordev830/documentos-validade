@@ -28,7 +28,7 @@ Use o [guia de validação](docs/GUIA_DE_VALIDACAO.md) com um TSV fictício. A c
 `executeCommand` separa consulta de mutação. `editDocuments` mantém o lock
 lateral durante leitura, validação, transformação e escrita. A identidade da
 transação é o caminho do cadastro; processos que editam outros nomes ou não
-usam o mesmo lock não são cobertos. `replaceLocalFile` prepara e sincroniza
+usam o mesmo lock não são cobertos. O editor reserva os nomes laterais, exige trava vazia e recusa aliases físicos em provedores Unix com contagem de links; novos locks POSIX têm modo 0600. O diretório deve permanecer sob controle do usuário. `replaceLocalFile` prepara e sincroniza
 um temporário no destino; em seguida, cria o nome novo sem sobrescrever ou
 substitui atomicamente quando a operação foi autorizada. O calendário é
 renderizado integralmente antes de qualquer gravação e usa UTC apenas no

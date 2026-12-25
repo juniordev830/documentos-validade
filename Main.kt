@@ -9,6 +9,8 @@ import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
+import java.nio.file.OpenOption
+import java.nio.file.attribute.PosixFilePermissions
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption.*
 import java.time.Instant
@@ -222,7 +224,42 @@ private fun readTsv(file: File): String {
 
 /** Replace an existing TSV only after successful validation and temporary write. */
 fun saveDocuments(file: File, documents: List<Document>) {
-    replaceLocalFile(checkedPath(file), serializeDocuments(documents))
+    val target = checkedPath(file)
+    validateEditTarget(target)
+    replaceLocalFile(target, serializeDocuments(documents))
+}
+
+/** A mutation uses one canonical name; another hard link would keep stale data
+ * after atomic replacement and bypass the pathname-based writer lock.
+ * Unix link counts are checked where the provider exposes them.
+ */
+private fun rejectMultipleLinks(path: Path) {
+    if (Files.exists(path, NOFOLLOW_LINKS) && "unix" in path.fileSystem.supportedFileAttributeViews()) {
+        val links = Files.getAttribute(path, "unix:nlink", NOFOLLOW_LINKS) as Number
+        require(links.toLong() == 1L) { "Arquivo com múltiplos vínculos físicos não permitido" }
+    }
+}
+
+private fun validateEditTarget(target: Path) {
+    val name = target.fileName.toString()
+    require(!name.startsWith(".") || !name.endsWith(".documentos.lock")) {
+        "Nome reservado para arquivo de bloqueio"
+    }
+    rejectMultipleLinks(target)
+}
+
+private fun openWriterLock(lock: Path): FileChannel {
+    require(!Files.exists(lock, NOFOLLOW_LINKS) || Files.isRegularFile(lock, NOFOLLOW_LINKS)) {
+        "O arquivo de bloqueio não é um arquivo comum"
+    }
+    rejectMultipleLinks(lock)
+    val options = setOf<OpenOption>(CREATE, WRITE, NOFOLLOW_LINKS)
+    return if (Files.getFileStore(lock.parent).supportsFileAttributeView("posix")) {
+        val privateMode = PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))
+        FileChannel.open(lock, options, privateMode)
+    } else {
+        FileChannel.open(lock, options)
+    }
 }
 
 /** Keep a stable sidecar inode: deleting it would permit asynchronous writers to lock different inodes. */
@@ -230,12 +267,13 @@ private fun editDocuments(file: File, allowCreate: Boolean = false, transform: (
     val target = checkedPath(file)
     val directory = target.parent
     require(directory != null && Files.isDirectory(directory)) { "Diretório de destino inexistente" }
+    validateEditTarget(target)
     val lock = directory.resolve(".${target.fileName}.documentos.lock")
-    require(!Files.exists(lock, NOFOLLOW_LINKS) || Files.isRegularFile(lock, NOFOLLOW_LINKS)) {
-        "O arquivo de bloqueio não é um arquivo comum"
-    }
-    FileChannel.open(lock, CREATE, WRITE, NOFOLLOW_LINKS).use { channel ->
+    openWriterLock(lock).use { channel ->
         channel.lock().use {
+            rejectMultipleLinks(lock)
+            require(channel.size() == 0L) { "Arquivo de bloqueio deve permanecer vazio" }
+            validateEditTarget(target)
             val current = if (allowCreate && Files.notExists(target, NOFOLLOW_LINKS)) emptyList()
                 else readDocuments(target.toFile())
             saveDocuments(target.toFile(), transform(current))

@@ -241,6 +241,47 @@ class Cli(unittest.TestCase):
         self.assertEqual(self.src.read_bytes(), before)
         self.assertEqual(list(self.dir.glob(".documentos-*.tmp")), [])
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Unix inode and permission contract")
+    def test_edit_rejects_aliased_catalog_and_lock_files(self):
+        before = self.src.read_bytes()
+        alias = self.dir / "alias.tsv"
+        os.link(self.src, alias)
+        self.check("validar", alias)
+        self.check("adicionar", self.src, "Novo", "2027-01-01", status=2)
+        self.assertEqual(self.src.read_bytes(), before)
+        self.assertTrue(os.path.samefile(self.src, alias))
+        alias.unlink()
+
+        lock = self.dir / ".docs.tsv.documentos.lock"
+        self.assertFalse(lock.exists())
+        other = self.dir / "unrelated"
+        other.write_bytes(b"")
+        os.link(other, lock)
+        self.check("adicionar", self.src, "Novo", "2027-01-01", status=2)
+        self.assertEqual(self.src.read_bytes(), before)
+        self.assertTrue(os.path.samefile(other, lock))
+        self.assertEqual(other.read_bytes(), b"")
+        lock.unlink()
+        lock.write_bytes(b"unrelated")
+        self.check("adicionar", self.src, "Novo", "2027-01-01", status=2)
+        self.assertEqual(lock.read_bytes(), b"unrelated")
+        self.assertEqual(self.src.read_bytes(), before)
+        lock.unlink()
+
+        # A catalogue at a reserved sidecar name would replace the inode
+        # that concurrent editors depend on.
+        self.check("adicionar", lock, "Novo", "2027-01-01", status=2)
+        self.assertFalse(lock.exists())
+
+        result = subprocess.run(["java", "-jar", str(JAR), "adicionar",
+                                 str(self.src), "Novo", "2027-01-01"],
+                                capture_output=True, timeout=30, umask=0)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(lock.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.src.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(lock.read_bytes(), b"")
+        self.assertEqual(list(self.dir.glob(".documentos-*.tmp")), [])
+
     def test_size_boundaries(self):
         for rows in (9999, 10000, 10001):
             self.src.write_bytes(HEADER + b"".join(f"Chave {i}\t2027-01-01\n".encode() for i in range(rows)))

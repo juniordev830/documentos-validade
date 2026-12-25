@@ -65,7 +65,7 @@ complete new catalogue before atomically replacing the previous file. Use a
 trusted local directory and do not remove the lock during active operations.
 Edits reject reserved sidecar names, nonempty locks and multiple hard links on providers exposing Unix link counts. New POSIX locks are created with mode 0600. On other filesystems, use a single catalogue path and private permissions. An editor outside this CLI does not share the lock. Query commands and dry
 runs leave the TSV unchanged. A named calendar output must be new unless you
-explicitly add `--sobrescrever`. The filesystem must support hard links for
+explicitly add `--sobrescrever`. Like catalogue edits, calendar replacement rejects destinations with multiple hard links when Unix link counts are available. Choose a new name or deliberately remove the alias first. The filesystem must support hard links for
 new calendar outputs and atomic replacement for edits. Calendar exports can
 still contain titles and categories with `--sem-notas`; use aggregate
 `relatorio --sem-categorias` when private values are not needed.

@@ -27,7 +27,7 @@ flowchart TD
         Edit("Edição sob bloqueio<br/>editDocuments")
         Query("Filtros e totais<br/>listDocuments / buildReport")
         ICS("Eventos iCalendar<br/>renderCalendar")
-        Save("Publicação atômica<br/>replaceLocalFile")
+        Save("Destino sem aliases e publicação atômica<br/>replaceLocalFile")
         CLI -->|"consulta"| Read
         CLI -->|"altera"| Edit
         TSV -->|"fornece dados"| Read
@@ -62,7 +62,7 @@ com Compose e Room, que não é requisito do projeto.
 
 ## Requisitos e compilação
 
-JDK 17+ e compilador Kotlin 2.1.0. A validação local desta edição usou JDK 21; não foi feita em todas as versões. Na raiz do projeto:
+JDK 17+ e compilador Kotlin 2.1.0. A validação local desta edição usou JDK 17 e 21; não foi feita em todas as versões. Na raiz do projeto:
 
 ~~~sh
 kotlinc Main.kt Tests.kt -no-reflect -include-runtime -d app.jar
@@ -309,7 +309,7 @@ tabela TSV; falhas globais saem em stderr.
 - Os quatro comandos de edição mantêm um bloqueio exclusivo, do início da leitura à troca do arquivo, em `.<nome>.documentos.lock`, ao lado do TSV. Esse arquivo auxiliar fica no disco para que processos diferentes usem o mesmo bloqueio; não o exclua durante operações. O bloqueio é cooperativo: editores externos ou versões antigas não participam.
 - Nas edições, nomes reservados ao bloqueio não podem ser usados como cadastro. Quando o sistema fornece a contagem de links Unix, a CLI recusa cadastros e travas com múltiplos vínculos físicos, evitando que a troca atômica deixe outro nome com dados antigos. A trava deve estar vazia; novas travas são criadas com modo 0600 em sistemas POSIX. Consultas continuam somente leitura. Em outros sistemas, use um único nome de arquivo e permissões locais privadas.
 - A edição valida e grava em um temporário no mesmo diretório, sincroniza o conteúdo, e só então troca o nome de forma atômica. Sem suporte do sistema de arquivos, falha sem aplicar a edição. Não há garantia contra perda de energia nem para diretórios compartilhados com pessoas não confiáveis.
-- `calendario --saida` cria um novo `.ics`: para substituir deliberadamente, acrescente `--sobrescrever`. A criação exige suporte a hard links no destino; a substituição exige troca atômica. Não use um vínculo ou o próprio cadastro como destino.
+- `calendario --saida` cria um novo `.ics`: para substituir deliberadamente, acrescente `--sobrescrever`. A criação exige suporte a hard links no destino; a substituição exige troca atômica. Não use um vínculo ou o próprio cadastro como destino. Assim como nas edições, a substituição do calendário recusa destinos com múltiplos vínculos físicos quando a contagem Unix está disponível; remova o alias deliberadamente ou escolha um novo nome.
 - Consultas e `remover --simular` não gravam o TSV. Use `relatorio --sem-categorias` para totais sem títulos, notas ou categorias. `calendario --sem-notas` omite notas, mas conserva títulos e categorias. O CLI não envia dados ou alertas pela rede.
 - O calendário usa eventos de dia inteiro, fim exclusivo e horário de criação em UTC. Importe-o em um aplicativo para usar os lembretes. A conformidade estrutural foi validada com um analisador independente; Google Calendar, Outlook e Apple Calendar não foram testados.
 

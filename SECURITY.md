@@ -9,7 +9,7 @@ Reporte vulnerabilidades privadamente ao mantenedor por um canal já autorizado;
 - A CLI recusa links simbólicos na entrada, saída e ancestrais. A inspeção de ancestrais não substitui isolamento de um diretório cujo conteúdo terceiros possam alterar.
 - Edições recusam nomes reservados à trava, travas não vazias e múltiplos vínculos físicos quando a contagem Unix é disponível. Novas travas POSIX são privadas (0600); não alteramos permissões das travas preexistentes. Os cadastros permanecem em texto claro: use diretório privado e proteção de disco adequada; permissões Windows não foram validadas.
 - Para edições concorrentes, todos os escritores devem usar a mesma versão e o mesmo caminho de cadastro. Não apague o arquivo de bloqueio lateral durante uso. Faça backups antes de edições importantes.
-- Exportação inclui títulos e categorias; a opção `--sem-notas` só omite notas. Para totais sem identificação, use `relatorio --sem-categorias`. Importar um .ics em um serviço pode transferir seus dados para esse provedor.
+- A substituição de calendários recusa múltiplos vínculos físicos quando a contagem Unix está disponível, evitando que dois nomes do mesmo arquivo passem a apontar para versões diferentes da exportação. Exportação inclui títulos e categorias; a opção `--sem-notas` só omite notas. Para totais sem identificação, use `relatorio --sem-categorias`. Importar um .ics em um serviço pode transferir seus dados para esse provedor.
 - Arquivos em rede, sincronização concorrente por terceiros, falhas de energia e diferenças entre sistemas de arquivos não estão cobertos por promessa de integridade absoluta. Não há telemetria.
 
 # Security in English

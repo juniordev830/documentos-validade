@@ -50,7 +50,9 @@ private fun validateText(value: String, field: String, maximum: Int, allowEmpty:
     require(allowEmpty || value.isNotBlank()) { "$field não pode estar vazio" }
     require(value.length <= maximum) { "$field excede $maximum caracteres" }
     require(StandardCharsets.UTF_8.newEncoder().canEncode(value)) { "$field contém Unicode incompleto" }
-    require(value.none { it.isISOControl() }) { "$field contém caracteres de controle" }
+    require(value.none { it.isISOControl() || it == '\u2028' || it == '\u2029' }) {
+        "$field contém caracteres de controle ou separadores de linha"
+    }
 }
 
 /** Case-insensitive title/date key prevents accidental duplicate reminders. */

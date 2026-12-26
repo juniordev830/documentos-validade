@@ -2,6 +2,8 @@
 
 ## Em revisão
 
+- Recusa separadores Unicode de linha/parágrafo U+2028/U+2029 nos campos de texto, preservando linha TSV e diagnósticos sem valores privados.
+
 - A substituição de calendários recusa destinos com aliases físicos em sistemas que fornecem a contagem Unix, preservando todos os nomes e dados anteriores.
 
 - Recusa aliases físicos em edições quando a contagem Unix está disponível, reserva o nome da trava e cria novas travas POSIX privadas; testes de preservação e permissões.

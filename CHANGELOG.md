@@ -2,6 +2,8 @@
 
 ## Em revisão
 
+- A remoção simulada verifica o tamanho serializado do cadastro resultante, inclusive quando um TSV legado cresce ao ser convertido para o formato estendido.
+
 - Prévia de renovação com `--simular`, usando as mesmas regras de identidade, data, duplicatas e tamanho do TSV da edição real, sem criar arquivos.
 
 - Recusa separadores Unicode de linha/parágrafo U+2028/U+2029 nos campos de texto, preservando linha TSV e diagnósticos sem valores privados.

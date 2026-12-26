@@ -780,7 +780,7 @@ fun executeCommand(args: Array<String>): String {
             val file = File(args[1])
             val date = parseDay(args[3])
             if (args.size == 5) {
-                removeDocument(readDocuments(file), args[2], date)
+                serializeDocuments(removeDocument(readDocuments(file), args[2], date))
                 "Simulação: 1 documento seria removido; cadastro não alterado\n"
             } else {
                 editDocuments(file) { removeDocument(it, args[2], date) }

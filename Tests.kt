@@ -570,7 +570,44 @@ object DocumentTests {
         }
     }
 
+    private fun testExternalCatalogueChange() {
+        val directory = Files.createTempDirectory("documentos-conflict-").toFile()
+        val target = File(directory, "catalogo.tsv")
+        val original = "titulo\tvalidade\nOriginal\t2027-01-01\n"
+        val external = "titulo\tvalidade\nAlterado\t2027-01-02\n"
+        try {
+            target.writeText(original)
+            assertFails {
+                editDocuments(target) { documents ->
+                    target.writeText(external)
+                    addDocument(documents, Document("Novo", today))
+                }
+            }
+            assertEquals(external, target.readText())
+            target.delete()
+            assertFails {
+                editDocuments(target, allowCreate = true) { documents ->
+                    target.writeText(external)
+                    addDocument(documents, Document("Novo", today))
+                }
+            }
+            assertEquals(external, target.readText())
+            target.writeText(original)
+            assertFails {
+                editDocuments(target) { documents ->
+                    target.delete()
+                    addDocument(documents, Document("Novo", today))
+                }
+            }
+            assertThat(!target.exists(), "Cadastro removido externamente não pode ser recriado")
+            assertThat(directory.listFiles()!!.none { it.name.endsWith(".tmp") }, "Sem temporário residual")
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     fun runAll() {
+        testExternalCatalogueChange()
         testRemovePreview()
         testRenewCommand()
         testValidateCommand()

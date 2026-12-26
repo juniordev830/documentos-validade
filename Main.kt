@@ -205,13 +205,18 @@ private fun checkedPath(file: File): Path {
 
 fun readDocuments(file: File): List<Document> = parseDocuments(readTsv(file))
 
-private fun readTsv(file: File): String {
-    val path = checkedPath(file)
+private fun readTsv(file: File): String = decodeTsv(readTsvBytes(checkedPath(file)))
+
+private fun readTsvBytes(path: Path): ByteArray {
     require(Files.isRegularFile(path, NOFOLLOW_LINKS)) { "O cadastro deve ser um arquivo comum existente" }
     val bytes = Files.newByteChannel(path, READ, NOFOLLOW_LINKS).use {
         Channels.newInputStream(it).readNBytes(MAX_FILE_BYTES.toInt() + 1)
     }
     require(bytes.size.toLong() <= MAX_FILE_BYTES) { "Arquivo TSV excede 2 MB" }
+    return bytes
+}
+
+private fun decodeTsv(bytes: ByteArray): String {
     val decoder = StandardCharsets.UTF_8.newDecoder()
         .onMalformedInput(CodingErrorAction.REPORT)
         .onUnmappableCharacter(CodingErrorAction.REPORT)
@@ -263,7 +268,7 @@ private fun openWriterLock(lock: Path): FileChannel {
 }
 
 /** Keep a stable sidecar inode: deleting it would permit asynchronous writers to lock different inodes. */
-private fun editDocuments(file: File, allowCreate: Boolean = false, transform: (List<Document>) -> List<Document>) {
+internal fun editDocuments(file: File, allowCreate: Boolean = false, transform: (List<Document>) -> List<Document>) {
     val target = checkedPath(file)
     val directory = target.parent
     require(directory != null && Files.isDirectory(directory)) { "Diretório de destino inexistente" }
@@ -274,14 +279,28 @@ private fun editDocuments(file: File, allowCreate: Boolean = false, transform: (
             rejectMultipleLinks(lock)
             require(channel.size() == 0L) { "Arquivo de bloqueio deve permanecer vazio" }
             validateEditTarget(target)
-            val current = if (allowCreate && Files.notExists(target, NOFOLLOW_LINKS)) emptyList()
-                else readDocuments(target.toFile())
-            saveDocuments(target.toFile(), transform(current))
+            val snapshot = if (allowCreate && Files.notExists(target, NOFOLLOW_LINKS)) null
+                else readTsvBytes(target)
+            val current = snapshot?.let { parseDocuments(decodeTsv(it)) } ?: emptyList()
+            val updated = serializeDocuments(transform(current))
+            replaceLocalFile(target, updated, beforePublish = {
+                // Detect non-cooperating edits made since our read. A trusted
+                // directory and the cooperative lock remain required: the
+                // final comparison and rename are not a filesystem CAS.
+                checkedPath(target.toFile())
+                validateEditTarget(target)
+                val unchanged = if (snapshot == null) Files.notExists(target, NOFOLLOW_LINKS)
+                    else Files.isRegularFile(target, NOFOLLOW_LINKS) &&
+                        readTsvBytes(target).contentEquals(snapshot)
+                require(unchanged) { "Cadastro alterado durante a edição; releia e tente novamente" }
+            })
         }
     }
 }
 
-private fun replaceLocalFile(target: Path, text: String, overwrite: Boolean = true) {
+private fun replaceLocalFile(
+    target: Path, text: String, overwrite: Boolean = true, beforePublish: () -> Unit = {}
+) {
     val directory = target.parent
     require(directory != null && Files.isDirectory(directory)) { "Diretório de destino inexistente" }
     require(!Files.exists(target, NOFOLLOW_LINKS) || Files.isRegularFile(target, NOFOLLOW_LINKS)) {
@@ -297,6 +316,7 @@ private fun replaceLocalFile(target: Path, text: String, overwrite: Boolean = tr
             while (bytes.hasRemaining()) channel.write(bytes)
             channel.force(true)
         }
+        beforePublish()
         if (!overwrite) {
             // The link publishes a complete file and atomically refuses an existing destination.
             try {

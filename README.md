@@ -24,7 +24,7 @@ flowchart TD
         CLI("Comandos<br/>executeCommand")
         TSV("Cadastro TSV<br/>examples/documentos.tsv")
         Read("Leitura e validação<br/>readDocuments")
-        Edit("Edição sob bloqueio<br/>editDocuments")
+        Edit("Edição sob bloqueio e conferência dos dados<br/>editDocuments")
         Query("Filtros e totais<br/>listDocuments / buildReport")
         ICS("Eventos iCalendar<br/>renderCalendar")
         Save("Destino sem aliases e publicação atômica<br/>replaceLocalFile")
@@ -34,7 +34,7 @@ flowchart TD
         Edit -->|"lê sob bloqueio"| Read
         Read -->|"classifica"| Query
         Query -->|"seleciona eventos"| ICS
-        Edit -->|"valida e grava"| Save
+        Edit -->|"valida, compara versão e grava"| Save
         ICS -.->|"saída em arquivo"| Save
     end
     classDef input fill:#DCECFB,stroke:#587B9A,color:#172C42
@@ -306,7 +306,7 @@ tabela TSV; falhas globais saem em stderr.
 
 ## Integridade e privacidade
 
-- Os quatro comandos de edição mantêm um bloqueio exclusivo, do início da leitura à troca do arquivo, em `.<nome>.documentos.lock`, ao lado do TSV. Esse arquivo auxiliar fica no disco para que processos diferentes usem o mesmo bloqueio; não o exclua durante operações. O bloqueio é cooperativo: editores externos ou versões antigas não participam.
+- Os quatro comandos de edição mantêm um bloqueio exclusivo, do início da leitura à troca do arquivo, em `.<nome>.documentos.lock`, ao lado do TSV. Esse arquivo auxiliar fica no disco para que processos diferentes usem o mesmo bloqueio; não o exclua durante operações. O bloqueio é cooperativo: editores externos ou versões antigas não participam. Antes da publicação, as edições conferem novamente os bytes lidos (ou a ausência inicial do arquivo), recusando uma alteração externa detectada. A comparação e a troca não são uma operação indivisível; não edite simultaneamente por fora da CLI.
 - Nas edições, nomes reservados ao bloqueio não podem ser usados como cadastro. Quando o sistema fornece a contagem de links Unix, a CLI recusa cadastros e travas com múltiplos vínculos físicos, evitando que a troca atômica deixe outro nome com dados antigos. A trava deve estar vazia; novas travas são criadas com modo 0600 em sistemas POSIX. Consultas continuam somente leitura. Em outros sistemas, use um único nome de arquivo e permissões locais privadas.
 - A edição valida e grava em um temporário no mesmo diretório, sincroniza o conteúdo, e só então troca o nome de forma atômica. Sem suporte do sistema de arquivos, falha sem aplicar a edição. Não há garantia contra perda de energia nem para diretórios compartilhados com pessoas não confiáveis.
 - `calendario --saida` cria um novo `.ics`: para substituir deliberadamente, acrescente `--sobrescrever`. A criação exige suporte a hard links no destino; a substituição exige troca atômica. Não use um vínculo ou o próprio cadastro como destino. Assim como nas edições, a substituição do calendário recusa destinos com múltiplos vínculos físicos quando a contagem Unix está disponível; remova o alias deliberadamente ou escolha um novo nome.

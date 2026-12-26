@@ -63,7 +63,7 @@ returns 0 on success or 2 on invalid input, usage or operation failure.
 CLI edits lock a persistent sidecar file in the same folder and validate the
 complete new catalogue before atomically replacing the previous file. Use a
 trusted local directory and do not remove the lock during active operations.
-Edits reject reserved sidecar names, nonempty locks and multiple hard links on providers exposing Unix link counts. New POSIX locks are created with mode 0600. On other filesystems, use a single catalogue path and private permissions. An editor outside this CLI does not share the lock. Query commands and dry
+Edits reject reserved sidecar names, nonempty locks and multiple hard links on providers exposing Unix link counts. New POSIX locks are created with mode 0600. On other filesystems, use a single catalogue path and private permissions. An editor outside this CLI does not share the lock. Before publication, edits compare the original bytes (or initially missing file) again and reject a detected external change. Comparison and replacement are not indivisible: do not edit concurrently outside the CLI. Query commands and dry
 runs leave the TSV unchanged. A named calendar output must be new unless you
 explicitly add `--sobrescrever`. Like catalogue edits, calendar replacement rejects destinations with multiple hard links when Unix link counts are available. Choose a new name or deliberately remove the alias first. The filesystem must support hard links for
 new calendar outputs and atomic replacement for edits. Calendar exports can

@@ -12,7 +12,7 @@ A aplicação é uma CLI Kotlin/JVM. Processa cadastros TSV no disco, acompanha 
 | Exportação | [Main.kt](Main.kt) · `renderCalendar`, `foldIcsLine` | Gera .ics com datas de dia inteiro, identificadores estáveis, texto escapado e dobra de linhas por octetos. |
 | Validação automatizada | [Tests.kt](Tests.kt), [CI](.github/workflows/ci.yml) | Exercita regras e comandos com dados fictícios, sem contas ou serviços externos. |
 
-O [mapa do README](README.md#arquitetura-e-fluxo-do-cadastro) mostra como as partes se conectam. Consultas e simulação de remoção não regravam o cadastro; implantação móvel não é requisito para usar o executável.
+O [mapa do README](README.md#arquitetura-e-fluxo-do-cadastro) mostra como as partes se conectam. Consultas e simulações de remoção ou renovação não regravam o cadastro; implantação móvel não é requisito para usar o executável.
 
 ## Proposta histórica, fora da versão atual
 
@@ -25,7 +25,7 @@ Use o [guia de validação](docs/GUIA_DE_VALIDACAO.md) com um TSV fictício. A c
 
 ## Transação em arquivo local
 
-`executeCommand` separa consulta de mutação. `editDocuments` mantém o lock
+`executeCommand` separa consulta de mutação. A renovação simulada aplica a mesma transformação e serialização da edição real aos dados lidos, sem adquirir a trava ou publicar; é uma verificação pontual, não uma reserva. `editDocuments` mantém o lock
 lateral durante leitura, validação, transformação e escrita. A identidade da
 transação é o caminho do cadastro; processos que editam outros nomes ou não
 usam o mesmo lock não são cobertos. O editor reserva os nomes laterais, exige trava vazia e recusa aliases físicos em provedores Unix com contagem de links; novos locks POSIX têm modo 0600. Antes de publicar uma edição, o programa compara os bytes originais (ou a ausência inicial) para rejeitar mudanças externas detectadas. Essa conferência não é atômica com a troca. O diretório deve permanecer sob controle do usuário. `replaceLocalFile` prepara e sincroniza

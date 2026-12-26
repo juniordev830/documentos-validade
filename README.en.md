@@ -42,8 +42,11 @@ and a final rights/security review remains necessary.
 | `adicionar` | Add a document and create the file when needed. |
 | `atualizar` | Replace a document identified by its current title and expiry date. |
 | `renovar` | Move the expiry to a later date, retaining the other fields. |
+| `renovar --simular` | Check the proposed renewal, conflicts and resulting TSV size without writing or locking. |
 | `remover --simular` | Preview removal without writing the TSV. |
 | `remover` | Remove the selected document. |
+
+For example, `java -jar app.jar renovar docs.tsv "Fictional document" 2027-01-15 2028-01-15 --simular` checks the current data snapshot without changing it. It does not reserve the renewal or verify write permissions; the actual edit repeats validation under the writer lock.
 
 Use the [complete command reference](README.md#comandos) for argument order, filters and shell examples. Start with a copied synthetic TSV. A legacy file uses `titulo` and `validade`; the extended format adds `categoria`, `notas` and `lembrete_dias`. See the [file format and limits](README.md#formato-de-arquivo).
 

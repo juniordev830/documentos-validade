@@ -548,6 +548,11 @@ object DocumentTests {
             assertFails { renew("Cartão", old.minusDays(1)) }
             assertFails { renew("Ausente", old.plusDays(30)) }
             assertFails { renew("Cartão", old.plusDays(30), "extra") }
+            assertEquals("Simulação: 1 documento seria renovado; cadastro não alterado\n",
+                renew("cartão", old.plusDays(30), "--simular"))
+            assertFails { renew("Cartão", old.plusDays(7), "--simular") }
+            assertFails { renew("Cartão", old, "--simular") }
+            assertFails { renew("Ausente", old.plusDays(30), "--simular") }
             assertEquals(preserved, file.readBytes().toList())
             assertEquals("Documento renovado\n", renew("cartão", old.plusDays(30)))
             assertEquals(listOf(conflicting, existing.copy(date = old.plusDays(30))), readDocuments(file))

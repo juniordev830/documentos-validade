@@ -192,6 +192,49 @@ class Cli(unittest.TestCase):
         self.src.write_bytes(b"sem-cabecalho\n")
         self.check("validar", self.src, "--diagnosticos-json", status=2)
 
+    def test_renewal_preview_checks_conflicts_and_preserves_bytes(self):
+        original = EXTENDED + b"Contrato Mar\t2028-01-07\tEquipe\tNOTA_FICTICIA\t7\n"
+        self.src.write_bytes(original)
+        def preview(title, new_date, *extra, status=0):
+            return self.check("renovar", self.src, title, "2027-01-07", new_date,
+                              "--simular", *extra, status=status)
+
+        self.assertEqual(preview("contrato mar", "2029-01-07"),
+                         "Simulação: 1 documento seria renovado; cadastro não alterado\n")
+        for title, new_date in (("Contrato Mar", "2028-01-07"),
+                                ("Contrato Mar", "2027-01-07"),
+                                ("Contrato Mar", "2027-01-06"),
+                                ("Contrato Mar", "9999-01-01"),
+                                ("Ausente", "2029-01-07")):
+            with self.subTest(title=title, new_date=new_date):
+                preview(title, new_date, status=2)
+        preview("Contrato Mar", "2029-01-07", "--simular", status=2)
+        self.assertEqual(self.src.read_bytes(), original)
+        self.assertEqual(list(self.dir.iterdir()), [self.src])
+        self.check("renovar", self.src, "contrato mar", "2027-01-07", "2029-01-07")
+        self.assertIn(b"Contrato Mar\t2029-01-07\tequipe\tNOTA_INTERNA_C\t7",
+                      self.src.read_bytes())
+
+
+    def test_renewal_preview_rejects_result_that_would_exceed_byte_limit(self):
+        suffix = "界" * 60
+        original = (HEADER + b"".join(
+            f"{i:04} {suffix}\t2027-01-07\n".encode() for i in range(10000)))
+        self.assertLess(len(original), 2_000_000)
+        self.src.write_bytes(original)
+        self.check("validar", self.src)
+        args = ("renovar", self.src, f"0000 {suffix}", "2027-01-07", "2029-01-07")
+        result = run(*args, "--simular")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(b"2 MB", result.stderr)
+        self.assertEqual(result.stdout, b"")
+        self.assertEqual(self.src.read_bytes(), original)
+        self.assertEqual(list(self.dir.iterdir()), [self.src])
+        actual = run(*args)
+        self.assertEqual(actual.returncode, 2)
+        self.assertIn(b"2 MB", actual.stderr)
+        self.assertEqual(self.src.read_bytes(), original)
+
     def test_writer_lock_preserves_successful_changes(self):
         base = HEADER + b"".join(f"Base {i:04}\t2027-01-01\n".encode() for i in range(1000))
         self.src.write_bytes(base)

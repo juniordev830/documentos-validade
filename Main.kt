@@ -684,7 +684,7 @@ private val CLI_HELP = """
     Alterar:
       adicionar ARQUIVO.tsv TITULO DATA [CATEGORIA] [NOTAS] [LEMBRETE]
       atualizar ARQUIVO.tsv TITULO DATA_ANTIGA NOVO_TITULO NOVA_DATA [CATEGORIA] [NOTAS] [LEMBRETE]
-      renovar ARQUIVO.tsv TITULO DATA_ANTIGA NOVA_DATA
+      renovar ARQUIVO.tsv TITULO DATA_ANTIGA NOVA_DATA [--simular]
       remover ARQUIVO.tsv TITULO DATA [--simular]
 
     FILTROS: --dias N (padrão: 30), --categoria NOME, --atencao,
@@ -788,18 +788,28 @@ fun executeCommand(args: Array<String>): String {
             }
         }
         "renovar" -> {
-            require(args.size == 5) { "Uso: renovar arquivo.tsv TITULO DATA_ANTIGA NOVA_DATA" }
+            require(args.size == 5 || (args.size == 6 && args[5] == "--simular")) {
+                "Uso: renovar arquivo.tsv TITULO DATA_ANTIGA NOVA_DATA [--simular]"
+            }
             val file = File(args[1])
             val originalDate = parseDay(args[3])
             val newDate = parseDay(args[4])
             require(newDate > originalDate) { "A nova validade deve ser posterior à atual" }
             val key = documentKey(Document(args[2], originalDate))
-            editDocuments(file) { current ->
+            val renew: (List<Document>) -> List<Document> = { current ->
                 val existing = current.firstOrNull { documentKey(it) == key }
                     ?: throw IllegalArgumentException("Documento não encontrado")
                 updateDocument(current, existing.title, originalDate, existing.copy(date = newDate))
             }
-            "Documento renovado\n"
+            if (args.size == 6) {
+                // Check the complete would-be TSV, including its encoded byte
+                // limit, without acquiring a writer lock or creating any file.
+                serializeDocuments(renew(readDocuments(file)))
+                "Simulação: 1 documento seria renovado; cadastro não alterado\n"
+            } else {
+                editDocuments(file, transform = renew)
+                "Documento renovado\n"
+            }
         }
         "atualizar" -> {
             require(args.size >= 6) { "Uso: atualizar arquivo.tsv TITULO DATA_ANTIGA NOVO_TITULO NOVA_DATA [CATEGORIA] [NOTAS] [LEMBRETE]" }

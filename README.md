@@ -28,11 +28,12 @@ flowchart TD
         Query("Filtros e totais<br/>listDocuments / buildReport")
         ICS("Eventos iCalendar<br/>renderCalendar")
         Save("Destino sem aliases e publicação atômica<br/>replaceLocalFile")
-        CLI -->|"consulta"| Read
+        CLI -->|"consulta / simula"| Read
         CLI -->|"altera"| Edit
         TSV -->|"fornece dados"| Read
         Edit -->|"lê sob bloqueio"| Read
         Read -->|"classifica"| Query
+        Read -->|"valida renovação simulada"| Preview("Prévia sem escrita<br/>serializeDocuments")
         Query -->|"seleciona eventos"| ICS
         Edit -->|"valida, compara versão e grava"| Save
         ICS -.->|"saída em arquivo"| Save
@@ -43,7 +44,7 @@ flowchart TD
     classDef output fill:#F7DFE8,stroke:#9B6280,color:#43243A
     class CLI,TSV input
     class Read,Save data
-    class Edit,Query domain
+    class Edit,Query,Preview domain
     class ICS output
     style MAPA fill:#e4e8fb,stroke:#9b8cba,color:#232642
     linkStyle default stroke:#51466e,stroke-width:2px
@@ -217,6 +218,12 @@ A nova validade precisa ser posterior à atual. Se já existir um documento com
 o mesmo título na nova data, o cadastro permanece intacto. Para corrigir uma
 data para trás ou mudar outros campos, use `atualizar`.
 
+Acrescente `--simular` ao final de `renovar` para verificar antecipadamente
+a identidade atual, a nova data, duplicatas e o limite em bytes do cadastro
+resultante, sem criar uma trava nem modificar o TSV. A simulação valida um
+retrato dos dados; não reserva a alteração nem garante permissões de escrita.
+A execução real verifica tudo novamente sob bloqueio.
+
 Para experimentar a renovação e conferir o lembrete sem tocar no cadastro
 habitual, execute na raiz do clone em Bash:
 
@@ -227,6 +234,7 @@ habitual, execute na raiz do clone em Bash:
   trap 'rm -rf -- "$demo"' EXIT
   registro="$demo/documentos.tsv"
   java -jar app.jar adicionar "$registro" "Documento fictício" 2027-01-15 "Pessoal" "Renovar" 30
+  java -jar app.jar renovar "$registro" "Documento fictício" 2027-01-15 2028-01-15 --simular
   java -jar app.jar renovar "$registro" "Documento fictício" 2027-01-15 2028-01-15
   java -jar app.jar listar 2028-01-15 "$registro"
   java -jar app.jar calendario 2028-01-15 "$registro" --sem-notas --saida "$demo/validade.ics"
@@ -310,7 +318,7 @@ tabela TSV; falhas globais saem em stderr.
 - Nas edições, nomes reservados ao bloqueio não podem ser usados como cadastro. Quando o sistema fornece a contagem de links Unix, a CLI recusa cadastros e travas com múltiplos vínculos físicos, evitando que a troca atômica deixe outro nome com dados antigos. A trava deve estar vazia; novas travas são criadas com modo 0600 em sistemas POSIX. Consultas continuam somente leitura. Em outros sistemas, use um único nome de arquivo e permissões locais privadas.
 - A edição valida e grava em um temporário no mesmo diretório, sincroniza o conteúdo, e só então troca o nome de forma atômica. Sem suporte do sistema de arquivos, falha sem aplicar a edição. Não há garantia contra perda de energia nem para diretórios compartilhados com pessoas não confiáveis.
 - `calendario --saida` cria um novo `.ics`: para substituir deliberadamente, acrescente `--sobrescrever`. A criação exige suporte a hard links no destino; a substituição exige troca atômica. Não use um vínculo ou o próprio cadastro como destino. Assim como nas edições, a substituição do calendário recusa destinos com múltiplos vínculos físicos quando a contagem Unix está disponível; remova o alias deliberadamente ou escolha um novo nome.
-- Consultas e `remover --simular` não gravam o TSV. Use `relatorio --sem-categorias` para totais sem títulos, notas ou categorias. `calendario --sem-notas` omite notas, mas conserva títulos e categorias. O CLI não envia dados ou alertas pela rede.
+- Consultas e `remover --simular` ou `renovar --simular` não gravam o TSV. Use `relatorio --sem-categorias` para totais sem títulos, notas ou categorias. `calendario --sem-notas` omite notas, mas conserva títulos e categorias. O CLI não envia dados ou alertas pela rede.
 - O calendário usa eventos de dia inteiro, fim exclusivo e horário de criação em UTC. Importe-o em um aplicativo para usar os lembretes. A conformidade estrutural foi validada com um analisador independente; Google Calendar, Outlook e Apple Calendar não foram testados.
 
 ## Testes e contribuição

@@ -2,6 +2,8 @@
 
 ## Em revisão
 
+- Prévia de renovação com `--simular`, usando as mesmas regras de identidade, data, duplicatas e tamanho do TSV da edição real, sem criar arquivos.
+
 - Recusa separadores Unicode de linha/parágrafo U+2028/U+2029 nos campos de texto, preservando linha TSV e diagnósticos sem valores privados.
 
 - A substituição de calendários recusa destinos com aliases físicos em sistemas que fornecem a contagem Unix, preservando todos os nomes e dados anteriores.

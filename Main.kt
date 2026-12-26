@@ -255,6 +255,13 @@ private fun validateEditTarget(target: Path) {
     rejectMultipleLinks(target)
 }
 
+/** Validate the edit target and resulting serialized snapshot without opening a writer lock. */
+private fun previewEdit(file: File, transform: (List<Document>) -> List<Document>) {
+    val target = checkedPath(file)
+    validateEditTarget(target)
+    serializeDocuments(transform(parseDocuments(decodeTsv(readTsvBytes(target)))))
+}
+
 private fun openWriterLock(lock: Path): FileChannel {
     require(!Files.exists(lock, NOFOLLOW_LINKS) || Files.isRegularFile(lock, NOFOLLOW_LINKS)) {
         "O arquivo de bloqueio não é um arquivo comum"
@@ -780,7 +787,7 @@ fun executeCommand(args: Array<String>): String {
             val file = File(args[1])
             val date = parseDay(args[3])
             if (args.size == 5) {
-                serializeDocuments(removeDocument(readDocuments(file), args[2], date))
+                previewEdit(file) { removeDocument(it, args[2], date) }
                 "Simulação: 1 documento seria removido; cadastro não alterado\n"
             } else {
                 editDocuments(file) { removeDocument(it, args[2], date) }
@@ -804,7 +811,7 @@ fun executeCommand(args: Array<String>): String {
             if (args.size == 6) {
                 // Check the complete would-be TSV, including its encoded byte
                 // limit, without acquiring a writer lock or creating any file.
-                serializeDocuments(renew(readDocuments(file)))
+                previewEdit(file, renew)
                 "Simulação: 1 documento seria renovado; cadastro não alterado\n"
             } else {
                 editDocuments(file, transform = renew)

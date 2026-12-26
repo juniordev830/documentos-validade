@@ -269,6 +269,33 @@ class Cli(unittest.TestCase):
                          b"titulo\tvalidade\tcategoria\tnotas\tlembrete_dias\n"
                          b"Segundo\t2027-01-08\tGeral\t\t0\n")
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Unix hard-link contract")
+    def test_mutation_previews_reject_invalid_edit_targets(self):
+        original = self.src.read_bytes()
+        alias = self.dir / "alias.tsv"
+        os.link(self.src, alias)
+        reserved = self.dir / ".example.documentos.lock"
+        reserved.write_bytes(original)
+        for target in (self.src, alias, reserved):
+            for command, trailing in (("remover", ()), ("renovar", ("2028-01-07",))):
+                with self.subTest(target=target.name, command=command):
+                    args = (command, target, "Contrato Mar", "2027-01-07", *trailing)
+                    preview = run(*args, "--simular")
+                    actual = run(*args)
+                    self.assertEqual(actual.returncode, 2, actual.stderr)
+                    self.assertEqual(preview.returncode, 2, preview.stdout)
+                    self.assertEqual(preview.stdout, b"")
+                    self.assertEqual(preview.stderr, actual.stderr)
+                    self.assertEqual(target.read_bytes(), original)
+                    self.assertTrue(os.path.samefile(self.src, alias))
+                    self.assertEqual(set(self.dir.iterdir()), {self.src, alias, reserved})
+        alias.unlink()
+        for command, trailing in (("remover", ()), ("renovar", ("2028-01-07",))):
+            self.assertIn("Simulação:", self.check(command, self.src, "Contrato Mar",
+                                                 "2027-01-07", *trailing, "--simular"))
+        self.assertEqual(self.src.read_bytes(), original)
+        self.assertEqual(set(self.dir.iterdir()), {self.src, reserved})
+
     def test_writer_lock_preserves_successful_changes(self):
         base = HEADER + b"".join(f"Base {i:04}\t2027-01-01\n".encode() for i in range(1000))
         self.src.write_bytes(base)

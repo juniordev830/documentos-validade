@@ -23,17 +23,18 @@ flowchart TD
     subgraph MAPA["Cadastro local · Main.kt"]
         CLI("Comandos<br/>executeCommand")
         TSV("Cadastro TSV<br/>examples/documentos.tsv")
-        Read("Leitura e validação<br/>readDocuments")
+        Read("Leitura e validação<br/>readTsvBytes / parseDocuments")
         Edit("Edição sob bloqueio e conferência dos dados<br/>editDocuments")
         Query("Filtros e totais<br/>listDocuments / buildReport")
         ICS("Eventos iCalendar<br/>renderCalendar")
         Save("Destino sem aliases e publicação atômica<br/>replaceLocalFile")
-        CLI -->|"consulta / simula"| Read
+        CLI -->|"consulta"| Read
+        CLI -->|"simula"| Preview("Prévia sem escrita<br/>previewEdit + serializeDocuments")
         CLI -->|"altera"| Edit
         TSV -->|"fornece dados"| Read
         Edit -->|"lê sob bloqueio"| Read
         Read -->|"classifica"| Query
-        Read -->|"valida edição simulada"| Preview("Prévia sem escrita<br/>serializeDocuments")
+        Preview -->|"valida caminho e lê"| Read
         Query -->|"seleciona eventos"| ICS
         Edit -->|"valida, compara versão e grava"| Save
         ICS -.->|"saída em arquivo"| Save
@@ -127,7 +128,8 @@ simulação verifica o título, a validade e o limite em bytes do TSV que
 resultaria da remoção, sem gravar nem criar a trava. Um cadastro legado
 pode crescer ao passar para cinco colunas; a prévia recusa o resultado se
 ultrapassar 2 MB. Se o alvo não existir, retorna erro como a remoção normal.
-A prévia não reserva a alteração nem verifica permissões de escrita. Rode
+A prévia recusa nomes reservados à trava e aliases físicos quando a contagem
+Unix está disponível; não reserva a alteração nem verifica permissões de escrita. Rode
 de novo sem a opção apenas para efetivar a exclusão.
 
 ### Experimentar a edição sem tocar nos seus dados
@@ -224,7 +226,8 @@ data para trás ou mudar outros campos, use `atualizar`.
 Acrescente `--simular` ao final de `renovar` para verificar antecipadamente
 a identidade atual, a nova data, duplicatas e o limite em bytes do cadastro
 resultante, sem criar uma trava nem modificar o TSV. A simulação valida um
-retrato dos dados; não reserva a alteração nem garante permissões de escrita.
+retrato dos dados e as restrições do caminho de edição (nome reservado e aliases
+físicos quando verificáveis); não reserva a alteração nem garante permissões de escrita.
 A execução real verifica tudo novamente sob bloqueio.
 
 Para experimentar a renovação e conferir o lembrete sem tocar no cadastro

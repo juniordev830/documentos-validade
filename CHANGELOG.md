@@ -2,6 +2,8 @@
 
 ## Em revisão
 
+- As prévias de remoção e renovação recusam nomes reservados à trava e múltiplos vínculos físicos detectáveis, como a edição real, sem gravar nem criar travas.
+
 - A remoção simulada verifica o tamanho serializado do cadastro resultante, inclusive quando um TSV legado cresce ao ser convertido para o formato estendido.
 
 - Prévia de renovação com `--simular`, usando as mesmas regras de identidade, data, duplicatas e tamanho do TSV da edição real, sem criar arquivos.

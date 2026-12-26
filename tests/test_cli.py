@@ -116,6 +116,35 @@ class Cli(unittest.TestCase):
         self.assertEqual(self.src.read_bytes(), before)
 
 
+    def test_unicode_line_separators_do_not_create_phantom_output_records(self):
+        header = "titulo\tvalidade\tcategoria\tnotas\tlembrete_dias\n"
+        for sep in ("\u2028", "\u2029"):
+            for field in (0, 2, 3):
+                with self.subTest(separator=repr(sep), field=field):
+                    row = ["Ficha", DATE, "Equipe", "Nota", "0"]
+                    row[field] = "PRIVATE" + sep + "VALUE"
+                    original = (header + "\t".join(row) + "\n").encode()
+                    self.src.write_bytes(original)
+                    result = run("listar", DATE, self.src)
+                    self.assertEqual(result.returncode, 2, result.stdout)
+                    self.assertEqual(result.stdout, b"")
+                    self.assertNotIn(b"PRIVATE", result.stderr)
+                    diagnostic = run("validar", self.src, "--diagnosticos-json")
+                    self.assertEqual(diagnostic.returncode, 2)
+                    self.assertEqual(json.loads(diagnostic.stdout)[0]["linha"], 2)
+                    self.assertNotIn(b"PRIVATE", diagnostic.stdout)
+                    output = self.dir / "before.ics"
+                    output.write_bytes(b"previous")
+                    self.check("calendario", DATE, self.src, "--saida", output,
+                               "--sobrescrever", status=2)
+                    self.assertEqual(output.read_bytes(), b"previous")
+                    self.assertEqual(self.src.read_bytes(), original)
+                    self.src.write_bytes(EXTENDED)
+                    result = run("adicionar", self.src, *row)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertNotIn(b"PRIVATE", result.stderr)
+                    self.assertEqual(self.src.read_bytes(), EXTENDED)
+
     def test_aggregate_report_formats_and_date_coverage(self):
         before = self.src.read_bytes()
         def get(format_name, *filters):

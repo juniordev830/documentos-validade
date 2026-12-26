@@ -5,7 +5,7 @@ Reporte vulnerabilidades privadamente ao mantenedor por um canal já autorizado;
 ## Modelo de uso
 
 - Processe apenas cadastros explicitamente autorizados, em diretório local sob seu controle.
-- UTF-8 estrito, até 2.000.000 bytes e 10.000 documentos. O programa valida colunas, datas, controles, duplicatas e lembretes.
+- UTF-8 estrito, até 2.000.000 bytes e 10.000 documentos. O programa valida colunas, datas, controles e separadores Unicode de linha/parágrafo (U+2028 e U+2029), duplicatas e lembretes.
 - A CLI recusa links simbólicos na entrada, saída e ancestrais. A inspeção de ancestrais não substitui isolamento de um diretório cujo conteúdo terceiros possam alterar.
 - Edições recusam nomes reservados à trava, travas não vazias e múltiplos vínculos físicos quando a contagem Unix é disponível. Novas travas POSIX são privadas (0600); não alteramos permissões das travas preexistentes. Os cadastros permanecem em texto claro: use diretório privado e proteção de disco adequada; permissões Windows não foram validadas.
 - Para edições concorrentes, todos os escritores devem usar a mesma versão e o mesmo caminho de cadastro. Não apague o arquivo de bloqueio lateral durante uso. Uma conferência do conteúdo original antes da publicação recusa mudanças externas detectadas, inclusive a criação ou remoção do cadastro; não elimina a janela entre a conferência e a troca. Faça backups antes de edições importantes.

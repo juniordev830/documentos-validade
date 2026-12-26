@@ -54,6 +54,11 @@ object DocumentTests {
             assertFails { calendar(listOf(doc.copy(title = "X$bad")), today) }
             assertFails { parseDocuments("titulo\tvalidade\nX$bad\t$today\n") }
         }
+        for (separator in listOf("\u2028", "\u2029")) {
+            assertFails { doc.copy(title = "X${separator}Y").validated() }
+            assertFails { doc.copy(category = "X${separator}Y").validated() }
+            assertFails { doc.copy(notes = "X${separator}Y").validated() }
+        }
         assertFails { doc.copy(reminderDays = -1).validated() }
         assertFails { doc.copy(reminderDays = 366).validated() }
         assertFails { doc.copy(date = LocalDate.of(1899, 12, 31)).validated() }

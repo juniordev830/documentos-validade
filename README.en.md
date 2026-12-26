@@ -47,6 +47,8 @@ and a final rights/security review remains necessary.
 
 Use the [complete command reference](README.md#comandos) for argument order, filters and shell examples. Start with a copied synthetic TSV. A legacy file uses `titulo` and `validade`; the extended format adds `categoria`, `notas` and `lembrete_dias`. See the [file format and limits](README.md#formato-de-arquivo).
 
+Text fields reject control characters and Unicode line/paragraph separators (U+2028, U+2029), keeping each TSV record on one line for Unicode-aware readers. Existing files containing these separators are rejected with a line diagnostic and never automatically rewritten.
+
 A TSV or calendar can expose titles, categories and, unless omitted, notes. `--sem-notas` is not anonymization. Do not publish real copies or sync generated calendars to another service without checking what they contain. The project does not provide encryption or multi-user storage.
 
 ## Project status

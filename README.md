@@ -266,7 +266,7 @@ titulo	validade	categoria	notas	lembrete_dias
 CNH	2027-01-15	Pessoal	Renovar	30
 ~~~
 
-Títulos são únicos por combinação de nome (ignorando maiúsculas/minúsculas) e validade. Caracteres de tabulação e quebras de linha são rejeitados nos campos de texto. Limites: título 80 caracteres, categoria 40, notas 200, antecedência 0–365 dias e até 10.000 registros.
+Títulos são únicos por combinação de nome (ignorando maiúsculas/minúsculas) e validade. Caracteres de controle, incluindo tabulação, e separadores Unicode de linha/parágrafo (U+2028 e U+2029) são rejeitados nos campos de texto. Isso mantém cada registro TSV em uma única linha também para leitores que reconhecem esses separadores. Cadastros antigos contendo tais caracteres são rejeitados com diagnóstico da linha; não são reescritos automaticamente. Limites: título 80 caracteres, categoria 40, notas 200, antecedência 0–365 dias e até 10.000 registros.
 
 `lembrete_dias` deve ser um inteiro de 0 a 365 no formato estendido.
 Um valor que não pode ser interpretado como inteiro é indicado pela

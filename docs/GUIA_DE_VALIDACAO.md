@@ -16,7 +16,7 @@ O [CI](../.github/workflows/ci.yml) também exercita o .ics e a compatibilidade 
 
 ## Cenários de regressão
 
-- **Validação:** catálogo vazio com cabeçalho, data impossível, texto com controle, UTF-8 inválido, duplicatas e limite de arquivo. Não use cadastros reais.
+- **Validação:** catálogo vazio com cabeçalho, data impossível, texto com controle ou separadores U+2028/U+2029, UTF-8 inválido, duplicatas e limite de arquivo. Não use cadastros reais.
 - **Somente leitura:** `validar`, `listar`, `relatorio` e `remover --simular` não devem regravar o TSV. Use uma cópia temporária e compare os bytes antes e depois.
 - **Alteração:** efetue cadastro, renovação e remoção numa cópia; confira o cabeçalho e valide novamente. Um comando inválido deve deixar o cadastro anterior intacto.
 - **Calendário:** confira eventos de dia inteiro, escape, CRLF e notas omitidas quando solicitado. A importação num leitor real é uma verificação manual separada; comportamento de notificações depende do leitor.

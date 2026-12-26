@@ -25,7 +25,7 @@ Use o [guia de validação](docs/GUIA_DE_VALIDACAO.md) com um TSV fictício. A c
 
 ## Transação em arquivo local
 
-`executeCommand` separa consulta de mutação. A renovação simulada aplica a mesma transformação e serialização da edição real aos dados lidos, sem adquirir a trava ou publicar; é uma verificação pontual, não uma reserva. `editDocuments` mantém o lock
+`executeCommand` separa consulta de mutação. A remoção ou renovação simulada aplica a mesma transformação e serialização da edição real aos dados lidos, sem adquirir a trava ou publicar; é uma verificação pontual, não uma reserva. `editDocuments` mantém o lock
 lateral durante leitura, validação, transformação e escrita. A identidade da
 transação é o caminho do cadastro; processos que editam outros nomes ou não
 usam o mesmo lock não são cobertos. O editor reserva os nomes laterais, exige trava vazia e recusa aliases físicos em provedores Unix com contagem de links; novos locks POSIX têm modo 0600. Antes de publicar uma edição, o programa compara os bytes originais (ou a ausência inicial) para rejeitar mudanças externas detectadas. Essa conferência não é atômica com a troca. O diretório deve permanecer sob controle do usuário. `replaceLocalFile` prepara e sincroniza

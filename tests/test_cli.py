@@ -235,6 +235,40 @@ class Cli(unittest.TestCase):
         self.assertIn(b"2 MB", actual.stderr)
         self.assertEqual(self.src.read_bytes(), original)
 
+    def test_removal_preview_validates_canonical_size_without_writes(self):
+        # A valid legacy TSV can expand when converted into the five-column
+        # format on any edit. Removing one row may not be enough.
+        suffix = "界" * 60
+        original = HEADER + b"".join(
+            f"{i:04} {suffix}\t2027-01-07\n".encode() for i in range(10000))
+        self.assertLess(len(original), 2_000_000)
+        self.src.write_bytes(original)
+        self.check("validar", self.src)
+        args = ("remover", self.src, f"0000 {suffix}", "2027-01-07")
+        preview = run(*args, "--simular")
+        self.assertEqual(preview.returncode, 2)
+        self.assertIn(b"2 MB", preview.stderr)
+        self.assertEqual(preview.stdout, b"")
+        self.assertEqual(self.src.read_bytes(), original)
+        self.assertEqual(list(self.dir.iterdir()), [self.src])
+        actual = run(*args)
+        self.assertEqual(actual.returncode, 2)
+        self.assertIn(b"2 MB", actual.stderr)
+        self.assertEqual(self.src.read_bytes(), original)
+
+    def test_removal_preview_still_allows_valid_legacy_conversion(self):
+        original = HEADER + b"Primeiro\t2027-01-07\nSegundo\t2027-01-08\n"
+        self.src.write_bytes(original)
+        args = ("remover", self.src, "Primeiro", "2027-01-07")
+        self.assertEqual(self.check(*args, "--simular"),
+                         "Simulação: 1 documento seria removido; cadastro não alterado\n")
+        self.assertEqual(self.src.read_bytes(), original)
+        self.assertEqual(list(self.dir.iterdir()), [self.src])
+        self.check(*args)
+        self.assertEqual(self.src.read_bytes(),
+                         b"titulo\tvalidade\tcategoria\tnotas\tlembrete_dias\n"
+                         b"Segundo\t2027-01-08\tGeral\t\t0\n")
+
     def test_writer_lock_preserves_successful_changes(self):
         base = HEADER + b"".join(f"Base {i:04}\t2027-01-01\n".encode() for i in range(1000))
         self.src.write_bytes(base)

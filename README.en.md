@@ -43,7 +43,7 @@ and a final rights/security review remains necessary.
 | `atualizar` | Replace a document identified by its current title and expiry date. |
 | `renovar` | Move the expiry to a later date, retaining the other fields. |
 | `renovar --simular` | Check the proposed renewal, conflicts and resulting TSV size without writing or locking. |
-| `remover --simular` | Preview removal without writing the TSV. |
+| `remover --simular` | Check the proposed removal and resulting TSV size without writing or locking. A legacy two-column file may grow when converted to five columns. |
 | `remover` | Remove the selected document. |
 
 For example, `java -jar app.jar renovar docs.tsv "Fictional document" 2027-01-15 2028-01-15 --simular` checks the current data snapshot without changing it. It does not reserve the renewal or verify write permissions; the actual edit repeats validation under the writer lock.

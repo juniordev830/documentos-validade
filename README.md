@@ -33,7 +33,7 @@ flowchart TD
         TSV -->|"fornece dados"| Read
         Edit -->|"lê sob bloqueio"| Read
         Read -->|"classifica"| Query
-        Read -->|"valida renovação simulada"| Preview("Prévia sem escrita<br/>serializeDocuments")
+        Read -->|"valida edição simulada"| Preview("Prévia sem escrita<br/>serializeDocuments")
         Query -->|"seleciona eventos"| ICS
         Edit -->|"valida, compara versão e grava"| Save
         ICS -.->|"saída em arquivo"| Save
@@ -123,9 +123,12 @@ java -jar app.jar relatorio 2026-11-08 examples/documentos.tsv --categoria "Gera
 ~~~
 
 Antes de excluir, acrescente `--simular` ao comando `remover`. A
-simulação verifica o título e a validade e informa se um documento seria
-removido, sem gravar no TSV. Se o alvo não existir, retorna erro como a
-remoção normal. Rode de novo sem a opção apenas para efetivar a exclusão.
+simulação verifica o título, a validade e o limite em bytes do TSV que
+resultaria da remoção, sem gravar nem criar a trava. Um cadastro legado
+pode crescer ao passar para cinco colunas; a prévia recusa o resultado se
+ultrapassar 2 MB. Se o alvo não existir, retorna erro como a remoção normal.
+A prévia não reserva a alteração nem verifica permissões de escrita. Rode
+de novo sem a opção apenas para efetivar a exclusão.
 
 ### Experimentar a edição sem tocar nos seus dados
 

@@ -37,6 +37,17 @@ object DocumentTests {
         assertEquals(doc, doc.validated())
         assertFails { doc.copy(title = "").validated() }
         assertFails { doc.copy(title = " ").validated() }
+        // Required labels must not disappear in listings and calendar events.
+        for (invisible in listOf("\u200b", "\u2060\u00ad", "\u0301\ufe0f", " \u200d ")) {
+            assertFails { doc.copy(title = invisible).validated() }
+            assertFails { doc.copy(category = invisible).validated() }
+        }
+        for (visible in listOf("A\u0301", "وثيقة", "👩‍💻", "123", "¡!")) {
+            val entry = doc.copy(title = visible, category = visible)
+            assertEquals(listOf(entry), parseDocuments(serializeDocuments(listOf(entry))))
+        }
+        val optionalNotes = doc.copy(notes = "\u200b")
+        assertEquals(optionalNotes, optionalNotes.validated())
         assertFails { doc.copy(title = "a".repeat(81)).validated() }
         assertFails { doc.copy(title = "x\nBEGIN:VEVENT").validated() }
         assertFails { doc.copy(title = "x\tvalue").validated() }

@@ -72,6 +72,18 @@ class Candidate(unittest.TestCase):
                 self.assertTrue(exported.startswith(b"BEGIN:VCALENDAR\r\n"))
                 self.assertEqual(exported.count(b"BEGIN:VEVENT\r\n"), 2)
                 self.assertEqual(digest(target / "documentos-exemplo.tsv"), before)
+                # The standalone artifact must refuse an invisible required
+                # label before replacing a previously valid calendar.
+                invalid = target / "invisible.tsv"
+                payload = "titulo\tvalidade\n\u200b\t2027-01-01\n".encode()
+                invalid.write_bytes(payload)
+                failed = subprocess.run([*cli, "calendario", "2026-11-08",
+                                         invalid.name, "--saida", "test.ics", "--sobrescrever"],
+                                        cwd=target, env=env, capture_output=True, timeout=30)
+                self.assertEqual((failed.returncode, failed.stdout), (2, b""))
+                self.assertEqual(invalid.read_bytes(), payload)
+                self.assertEqual((target / "test.ics").read_bytes(), exported)
+                invalid.unlink()
                 (target / "test.ics").unlink()
             for name in sorted(p.name for p in first.iterdir()):
                 self.assertEqual(digest(first / name), digest(second / name), name)

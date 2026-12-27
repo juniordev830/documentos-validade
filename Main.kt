@@ -227,12 +227,34 @@ fun readDocuments(file: File): List<Document> = parseDocuments(readTsv(file))
 
 private fun readTsv(file: File): String = decodeTsv(readTsvBytes(checkedPath(file)))
 
-private fun readTsvBytes(path: Path): ByteArray {
-    require(Files.isRegularFile(path, NOFOLLOW_LINKS)) { "O cadastro deve ser um arquivo comum existente" }
-    val bytes = Files.newByteChannel(path, READ, NOFOLLOW_LINKS).use {
+private fun readBoundedTsvBytes(path: Path): ByteArray =
+    Files.newByteChannel(path, READ, NOFOLLOW_LINKS).use {
         Channels.newInputStream(it).readNBytes(MAX_FILE_BYTES.toInt() + 1)
     }
+
+/** Sample identity, size and timestamps if supported by the file provider.
+ * Unix ctime also notices many same-size edits that restore mtime.
+ */
+private fun tsvFingerprint(path: Path): Map<String, Any?> {
+    val fields = "isRegularFile,size,lastModifiedTime,fileKey"
+    val attributes = if ("unix" in path.fileSystem.supportedFileAttributeViews())
+        "unix:$fields,ctime" else "basic:$fields"
+    return Files.readAttributes(path, attributes, NOFOLLOW_LINKS)
+}
+
+internal fun readTsvBytes(path: Path, readContents: (Path) -> ByteArray = ::readBoundedTsvBytes): ByteArray {
+    val before = tsvFingerprint(path)
+    require(before["isRegularFile"] == true) { "O cadastro deve ser um arquivo comum existente" }
+    val expectedSize = before.getValue("size") as Long
+    require(expectedSize <= MAX_FILE_BYTES) { "Arquivo TSV excede 2 MB" }
+    val bytes = readContents(path)
     require(bytes.size.toLong() <= MAX_FILE_BYTES) { "Arquivo TSV excede 2 MB" }
+    checkedPath(path.toFile())
+    // Decline a snapshot whose source changed observably. This comparison
+    // cannot provide a transactional snapshot on an untrusted filesystem.
+    require(bytes.size.toLong() == expectedSize && tsvFingerprint(path) == before) {
+        "Cadastro alterado durante a leitura; releia e tente novamente"
+    }
     return bytes
 }
 

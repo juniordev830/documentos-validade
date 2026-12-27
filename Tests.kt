@@ -636,7 +636,79 @@ object DocumentTests {
         }
     }
 
+    private fun testStableCatalogueRead() {
+        val directory = Files.createTempDirectory("documentos-leitura-").toRealPath()
+        try {
+            val path = directory.resolve("catalogo.tsv")
+            val original = "titulo\tvalidade\nRegistro A\t2026-12-31\n"
+            val edited = original.replace("Registro A", "Registro B")
+            Files.writeString(path, original)
+            assertEquals(original, readTsvBytes(path).toString(StandardCharsets.UTF_8))
+
+            // Deterministic same-size external edit after reading, before use.
+            val previousTime = Files.getLastModifiedTime(path)
+            val changed = runCatching {
+                readTsvBytes(path) { source ->
+                    val bytes = Files.readAllBytes(source)
+                    Files.writeString(source, edited)
+                    Files.setLastModifiedTime(source, java.nio.file.attribute.FileTime.fromMillis(
+                        previousTime.toMillis() + 2000
+                    ))
+                    bytes
+                }
+            }.exceptionOrNull()
+            assertEquals("Cadastro alterado durante a leitura; releia e tente novamente", changed?.message)
+            assertEquals(edited, Files.readString(path))
+
+            // A replacement of identical bytes/mtime is still a different
+            // file where the provider exposes a file identity.
+            Files.writeString(path, original)
+            val oldIdentity = Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes::class.java)
+            if (oldIdentity.fileKey() != null) {
+                val replacement = directory.resolve("substituto.tsv")
+                Files.writeString(replacement, original)
+                Files.setLastModifiedTime(replacement, oldIdentity.lastModifiedTime())
+                assertFails {
+                    readTsvBytes(path) { source ->
+                        val bytes = Files.readAllBytes(source)
+                        Files.move(replacement, source, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                        bytes
+                    }
+                }
+                assertEquals(original, Files.readString(path))
+            }
+
+            // No output or rewrite on truncation, growth or disappearance.
+            for (external in listOf("", original + "Registro C\t2027-01-01\n", null)) {
+                Files.writeString(path, original)
+                assertFails {
+                    readTsvBytes(path) { source ->
+                        val bytes = Files.readAllBytes(source)
+                        if (external == null) Files.delete(source) else Files.writeString(source, external)
+                        bytes
+                    }
+                }
+                assertEquals(external, if (Files.exists(path)) Files.readString(path) else null)
+            }
+
+            // Reject an oversized input before trying to read it.
+            Files.write(path, ByteArray(2_000_001))
+            var entered = false
+            assertFails {
+                readTsvBytes(path) {
+                    entered = true
+                    Files.readAllBytes(it)
+                }
+            }
+            assertThat(!entered, "Arquivo grande deve ser recusado antes da leitura")
+            assertEquals(2_000_001L, Files.size(path))
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
+    }
+
     fun runAll() {
+        testStableCatalogueRead()
         testExternalCatalogueChange()
         testRemovePreview()
         testRenewCommand()

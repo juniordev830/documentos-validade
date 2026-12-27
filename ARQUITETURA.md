@@ -8,7 +8,7 @@ A aplicação é uma CLI Kotlin/JVM. Processa cadastros TSV no disco, acompanha 
 | --- | --- | --- |
 | Entrada e comandos | [Main.kt](Main.kt) · `main`, `executeCommand` | Interpreta argumentos, escolhe o fluxo e encaminha resultados ou erros. |
 | Domínio | [Main.kt](Main.kt) · `Document`, `validateCollection`, `listDocuments` | Valida os campos e a chave de cadastro, classifica vencimentos e filtra consultas. |
-| Persistência local | [Main.kt](Main.kt) · `readDocuments`, `saveDocuments` | Valida UTF-8 e estrutura TSV antes de processar; alterações são escritas em temporário no mesmo diretório. |
+| Persistência local | [Main.kt](Main.kt) · `readDocuments`, `saveDocuments` | Limita a leitura, confere metadados do arquivo antes e depois, valida UTF-8 e estrutura TSV; alterações são escritas em temporário no mesmo diretório. |
 | Exportação | [Main.kt](Main.kt) · `renderCalendar`, `foldIcsLine` | Gera .ics com datas de dia inteiro, identificadores estáveis, texto escapado e dobra de linhas por octetos. |
 | Validação automatizada | [Tests.kt](Tests.kt), [CI](.github/workflows/ci.yml) | Exercita regras e comandos com dados fictícios, sem contas ou serviços externos. |
 
@@ -28,7 +28,7 @@ Use o [guia de validação](docs/GUIA_DE_VALIDACAO.md) com um TSV fictício. A c
 `executeCommand` separa consulta de mutação. A remoção ou renovação simulada usa `previewEdit` para aplicar as mesmas restrições de caminho, transformação e serialização da edição real aos dados lidos, sem adquirir a trava ou publicar; é uma verificação pontual, não uma reserva. `editDocuments` mantém o lock
 lateral durante leitura, validação, transformação e escrita. A identidade da
 transação é o caminho do cadastro; processos que editam outros nomes ou não
-usam o mesmo lock não são cobertos. O editor reserva os nomes laterais, exige trava vazia e recusa aliases físicos em provedores Unix com contagem de links; novos locks POSIX têm modo 0600. Antes de publicar uma edição, o programa compara os bytes originais (ou a ausência inicial) para rejeitar mudanças externas detectadas. Essa conferência não é atômica com a troca. O diretório deve permanecer sob controle do usuário. `replaceLocalFile` prepara e sincroniza
+usam o mesmo lock não são cobertos. O editor reserva os nomes laterais, exige trava vazia e recusa aliases físicos em provedores Unix com contagem de links; novos locks POSIX têm modo 0600. Antes de publicar uma edição, o programa compara os bytes originais (ou a ausência inicial) para rejeitar mudanças externas detectadas. Essa conferência não é atômica com a troca. A leitura também confere identidade, tamanho e datas observáveis antes/depois da coleta, inclusive ctime em Unix; não garante captura transacional. O diretório deve permanecer sob controle do usuário. `replaceLocalFile` prepara e sincroniza
 um temporário no destino; em seguida, cria o nome novo sem sobrescrever ou
 substitui atomicamente quando a operação foi autorizada. A substituição recusa destinos com múltiplos links físicos quando o provedor informa a contagem Unix. O calendário é
 renderizado integralmente antes de qualquer gravação e usa UTC apenas no

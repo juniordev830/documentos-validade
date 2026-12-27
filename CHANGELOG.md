@@ -1,6 +1,7 @@
 # Alterações
 
 ## Em revisão
+- Rejeita alterações detectáveis durante a leitura TSV, verificando tamanho, identidade e datas antes/depois da coleta; arquivos acima do limite são recusados antes de abrir.
 - Recusa controles explícitos de direção bidirecional em campos e filtros de categoria, preservando escrita RTL comum e cadastro original.
 
 - Detecta falhas de escrita na saída e orienta verificar o cadastro antes de repetir alterações.

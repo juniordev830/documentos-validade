@@ -517,6 +517,29 @@ class Cli(unittest.TestCase):
         self.assertIn("Fictício".encode(), self.src.read_bytes())
         self.assertEqual(self.check("validar", self.src), "Documentos válidos: 6\n")
 
+    def test_input_preflight_refuses_nonregular_and_oversized_before_export(self):
+        original = self.src.read_bytes()
+        previous = self.dir / "previous.ics"
+        previous.write_bytes(b"previous")
+        oversized = self.dir / "oversized.tsv"
+        oversized.write_bytes(b"x" * 2_000_001)
+        directory = self.dir / "directory.tsv"
+        directory.mkdir()
+        invalid_inputs = [oversized, directory]
+        if hasattr(os, "mkfifo"):
+            fifo = self.dir / "waiting.tsv"
+            os.mkfifo(fifo)
+            invalid_inputs.append(fifo)
+        for invalid in invalid_inputs:
+            with self.subTest(path=invalid.name):
+                self.check("validar", invalid, "--diagnosticos-json", status=2)
+                self.check("calendario", DATE, invalid, "--saida", previous,
+                           "--sobrescrever", status=2)
+                self.assertEqual(previous.read_bytes(), b"previous")
+        self.assertEqual(self.src.read_bytes(), original)
+        self.assertEqual(oversized.stat().st_size, 2_000_001)
+        self.assertEqual(list(self.dir.glob(".documentos-*.tmp")), [])
+
     def test_size_boundaries(self):
         for rows in (9999, 10000, 10001):
             self.src.write_bytes(HEADER + b"".join(f"Chave {i}\t2027-01-01\n".encode() for i in range(rows)))

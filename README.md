@@ -23,7 +23,7 @@ flowchart TD
     subgraph MAPA["Cadastro local · Main.kt"]
         CLI("Comandos<br/>executeCommand")
         TSV("Cadastro TSV<br/>examples/documentos.tsv")
-        Read("Leitura e validação UTF-8 e controles<br/>readTsvBytes / parseDocuments")
+        Read("Leitura limitada, conferência do arquivo e UTF-8<br/>readTsvBytes / parseDocuments")
         Edit("Edição sob bloqueio e conferência dos dados<br/>editDocuments")
         Query("Filtros e totais<br/>listDocuments / buildReport")
         ICS("Eventos iCalendar<br/>renderCalendar")
@@ -319,6 +319,8 @@ antes de automatizar o comando: problemas de linha dão código 2 com uma
 tabela TSV; falhas globais saem em stderr.
 
 ## Integridade e privacidade
+
+- Antes e depois da leitura, a CLI confere tamanho, identidade e datas do arquivo quando fornecidos pelo sistema (também ctime em Unix). Entradas acima de 2 MB são recusadas antes da coleta e a leitura permanece limitada. Se uma alteração detectável ocorrer, a operação falha antes de usar os dados; releia e tente novamente. Isso não constitui uma captura transacional: mantenha o cadastro e o diretório sob controle, sem editores ou sincronização simultâneos.
 
 - Os quatro comandos de edição mantêm um bloqueio exclusivo, do início da leitura à troca do arquivo, em `.<nome>.documentos.lock`, ao lado do TSV. Esse arquivo auxiliar fica no disco para que processos diferentes usem o mesmo bloqueio; não o exclua durante operações. O bloqueio é cooperativo: editores externos ou versões antigas não participam. Antes da publicação, as edições conferem novamente os bytes lidos (ou a ausência inicial do arquivo), recusando uma alteração externa detectada. A comparação e a troca não são uma operação indivisível; não edite simultaneamente por fora da CLI.
 - Nas edições, nomes reservados ao bloqueio não podem ser usados como cadastro. Quando o sistema fornece a contagem de links Unix, a CLI recusa cadastros e travas com múltiplos vínculos físicos, evitando que a troca atômica deixe outro nome com dados antigos. A trava deve estar vazia; novas travas são criadas com modo 0600 em sistemas POSIX. Consultas continuam somente leitura. Em outros sistemas, use um único nome de arquivo e permissões locais privadas.

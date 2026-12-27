@@ -2,7 +2,7 @@
 
 ## Objetivo e fluxo
 
-Controle de vencimentos e exportação iCalendar. Main.kt adapta entradas de terminal ao cadastro e às saídas de calendário. Tests.kt cobre validação, operações TSV, consultas, relatórios e iCalendar.
+Controle de vencimentos e exportação iCalendar. Main.kt adapta entradas de terminal ao cadastro e às saídas de calendário; `readTsvBytes` limita e confere a estabilidade observável da leitura. Tests.kt cobre validação, operações TSV, consultas, relatórios e iCalendar.
 
 **Tecnologias identificadas** · Kotlin.
 
@@ -12,7 +12,7 @@ Controle de vencimentos e exportação iCalendar. Main.kt adapta entradas de ter
 
 | Caminho | Papel de leitura | Símbolos selecionados |
 | --- | --- | --- |
-| [Main.kt](../Main.kt) | Implementação | `executeCommand`, `readDocuments`, `listDocuments`, `renderCalendar`, `saveDocuments` |
+| [Main.kt](../Main.kt) | Implementação | `executeCommand`, `readDocuments`, `readTsvBytes`, `tsvFingerprint`, `listDocuments`, `renderCalendar`, `saveDocuments` |
 | [Tests.kt](../Tests.kt) | Implementação | `assertThat`, `assertEquals`, `assertFails`, `fixture`, `testValidation`, `testTsv`, `testMutations`, `testStatusAndReport`, `testCalendar` |
 
 ## Configuração e referências

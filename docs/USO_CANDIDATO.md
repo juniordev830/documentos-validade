@@ -24,7 +24,9 @@ java -jar app.jar calendario 2026-11-08 documentos-exemplo.tsv --sem-notas --sai
 ```
 
 O exemplo é fictício. Crie cópias e backups do seu TSV em diretório local
-confiável; consultas não alteram o cadastro. Comandos de edição requerem
+confiável; consultas não alteram o cadastro. Alterações detectáveis entre
+a inspeção e o final da leitura são recusadas; mantenha o arquivo estável
+antes de tentar novamente. Comandos de edição requerem
 permissão para gravação, bloqueio e substituição atômica. Não remova o
 arquivo de bloqueio durante operação. A exportação não informa nem envia
 lembretes: importe o calendário no leitor escolhido. Títulos e categorias

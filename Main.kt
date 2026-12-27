@@ -227,12 +227,34 @@ fun readDocuments(file: File): List<Document> = parseDocuments(readTsv(file))
 
 private fun readTsv(file: File): String = decodeTsv(readTsvBytes(checkedPath(file)))
 
-private fun readTsvBytes(path: Path): ByteArray {
-    require(Files.isRegularFile(path, NOFOLLOW_LINKS)) { "O cadastro deve ser um arquivo comum existente" }
-    val bytes = Files.newByteChannel(path, READ, NOFOLLOW_LINKS).use {
+private fun readBoundedTsvBytes(path: Path): ByteArray =
+    Files.newByteChannel(path, READ, NOFOLLOW_LINKS).use {
         Channels.newInputStream(it).readNBytes(MAX_FILE_BYTES.toInt() + 1)
     }
+
+/** Sample identity, size and timestamps if supported by the file provider.
+ * Unix ctime also notices many same-size edits that restore mtime.
+ */
+private fun tsvFingerprint(path: Path): Map<String, Any?> {
+    val fields = "isRegularFile,size,lastModifiedTime,fileKey"
+    val attributes = if ("unix" in path.fileSystem.supportedFileAttributeViews())
+        "unix:$fields,ctime" else "basic:$fields"
+    return Files.readAttributes(path, attributes, NOFOLLOW_LINKS)
+}
+
+internal fun readTsvBytes(path: Path, readContents: (Path) -> ByteArray = ::readBoundedTsvBytes): ByteArray {
+    val before = tsvFingerprint(path)
+    require(before["isRegularFile"] == true) { "O cadastro deve ser um arquivo comum existente" }
+    val expectedSize = before.getValue("size") as Long
+    require(expectedSize <= MAX_FILE_BYTES) { "Arquivo TSV excede 2 MB" }
+    val bytes = readContents(path)
     require(bytes.size.toLong() <= MAX_FILE_BYTES) { "Arquivo TSV excede 2 MB" }
+    checkedPath(path.toFile())
+    // Decline a snapshot whose source changed observably. This comparison
+    // cannot provide a transactional snapshot on an untrusted filesystem.
+    require(bytes.size.toLong() == expectedSize && tsvFingerprint(path) == before) {
+        "Cadastro alterado durante a leitura; releia e tente novamente"
+    }
     return bytes
 }
 
@@ -258,19 +280,28 @@ fun saveDocuments(file: File, documents: List<Document>) {
  * after atomic replacement and bypass the pathname-based writer lock.
  * Unix link counts are checked where the provider exposes them.
  */
-private fun rejectMultipleLinks(path: Path) {
-    if (Files.exists(path, NOFOLLOW_LINKS) && "unix" in path.fileSystem.supportedFileAttributeViews()) {
-        val links = Files.getAttribute(path, "unix:nlink", NOFOLLOW_LINKS) as Number
-        require(links.toLong() == 1L) { "Arquivo com múltiplos vínculos físicos não permitido" }
+internal fun requireSingleLink(links: Long, beforeWriterLock: Boolean = false) {
+    // A stat racing with another cooperative writer's atomic rename can
+    // observe the retired inode with nlink=0. Defer ONLY that observation
+    // until the writer lock; real aliases still fail before lock creation.
+    require(links == 1L || (beforeWriterLock && links == 0L)) {
+        "Arquivo com múltiplos vínculos físicos não permitido"
     }
 }
 
-private fun validateEditTarget(target: Path) {
+private fun rejectMultipleLinks(path: Path, beforeWriterLock: Boolean = false) {
+    if (Files.exists(path, NOFOLLOW_LINKS) && "unix" in path.fileSystem.supportedFileAttributeViews()) {
+        val links = Files.getAttribute(path, "unix:nlink", NOFOLLOW_LINKS) as Number
+        requireSingleLink(links.toLong(), beforeWriterLock)
+    }
+}
+
+private fun validateEditTarget(target: Path, beforeWriterLock: Boolean = false) {
     val name = target.fileName.toString()
     require(!name.startsWith(".") || !name.endsWith(".documentos.lock")) {
         "Nome reservado para arquivo de bloqueio"
     }
-    rejectMultipleLinks(target)
+    rejectMultipleLinks(target, beforeWriterLock)
 }
 
 /** Validate the edit target and resulting serialized snapshot without opening a writer lock. */
@@ -299,7 +330,7 @@ internal fun editDocuments(file: File, allowCreate: Boolean = false, transform: 
     val target = checkedPath(file)
     val directory = target.parent
     require(directory != null && Files.isDirectory(directory)) { "Diretório de destino inexistente" }
-    validateEditTarget(target)
+    validateEditTarget(target, beforeWriterLock = true)
     val lock = directory.resolve(".${target.fileName}.documentos.lock")
     openWriterLock(lock).use { channel ->
         channel.lock().use {

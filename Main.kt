@@ -53,6 +53,12 @@ private fun validateText(value: String, field: String, maximum: Int, allowEmpty:
     require(value.none { it.isISOControl() || it == '\u2028' || it == '\u2029' }) {
         "$field contém caracteres de controle ou separadores de linha"
     }
+    // Explicit bidi controls can visually reorder independent TSV columns or
+    // calendar labels. Preserve ordinary RTL letters and emoji joiners.
+    require(value.none { it == '\u061C' || it == '\u200E' || it == '\u200F' ||
+        it in '\u202A'..'\u202E' || it in '\u2066'..'\u2069' }) {
+        "$field contém controles de direção de texto"
+    }
 }
 
 /** Case-insensitive title/date key prevents accidental duplicate reminders. */

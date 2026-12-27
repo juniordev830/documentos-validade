@@ -23,7 +23,7 @@ flowchart TD
     subgraph MAPA["Cadastro local · Main.kt"]
         CLI("Comandos<br/>executeCommand")
         TSV("Cadastro TSV<br/>examples/documentos.tsv")
-        Read("Leitura e validação<br/>readTsvBytes / parseDocuments")
+        Read("Leitura e validação UTF-8 e controles<br/>readTsvBytes / parseDocuments")
         Edit("Edição sob bloqueio e conferência dos dados<br/>editDocuments")
         Query("Filtros e totais<br/>listDocuments / buildReport")
         ICS("Eventos iCalendar<br/>renderCalendar")
@@ -280,7 +280,7 @@ titulo	validade	categoria	notas	lembrete_dias
 CNH	2027-01-15	Pessoal	Renovar	30
 ~~~
 
-Títulos são únicos por combinação de nome (ignorando maiúsculas/minúsculas) e validade. Caracteres de controle, incluindo tabulação, e separadores Unicode de linha/parágrafo (U+2028 e U+2029) são rejeitados nos campos de texto. Isso mantém cada registro TSV em uma única linha também para leitores que reconhecem esses separadores. Cadastros antigos contendo tais caracteres são rejeitados com diagnóstico da linha; não são reescritos automaticamente. Limites: título 80 caracteres, categoria 40, notas 200, antecedência 0–365 dias e até 10.000 registros.
+Títulos são únicos por combinação de nome (ignorando maiúsculas/minúsculas) e validade. Caracteres de controle, incluindo tabulação, e separadores Unicode de linha/parágrafo (U+2028 e U+2029) são rejeitados nos campos de texto. Isso mantém cada registro TSV em uma única linha também para leitores que reconhecem esses separadores. Controles explícitos de direção bidirecional (U+061C, U+200E/U+200F, U+202A–U+202E e U+2066–U+2069) também são recusados para evitar reorganizar visualmente datas, estados ou rótulos. Letras de escrita da direita para a esquerda e emojis com ZWJ continuam aceitos. Cadastros antigos contendo tais caracteres são rejeitados com diagnóstico da linha; não são reescritos automaticamente. Limites: título 80 caracteres, categoria 40, notas 200, antecedência 0–365 dias e até 10.000 registros.
 
 `lembrete_dias` deve ser um inteiro de 0 a 365 no formato estendido.
 Um valor que não pode ser interpretado como inteiro é indicado pela

@@ -59,6 +59,15 @@ object DocumentTests {
             assertFails { doc.copy(category = "X${separator}Y").validated() }
             assertFails { doc.copy(notes = "X${separator}Y").validated() }
         }
+        // Bidi formatting controls can reorder the visible dates/status in TSV or calendars.
+        for (control in listOf(0x061C, 0x200E, 0x200F) + (0x202A..0x202E) + (0x2066..0x2069)) {
+            val unsafe = "X${control.toChar()}Y"
+            assertFails { doc.copy(title = unsafe).validated() }
+            assertFails { doc.copy(category = unsafe).validated() }
+            assertFails { doc.copy(notes = unsafe).validated() }
+        }
+        val rtl = Document("وثيقة 👩‍💻", today, "فئة", "Nota em português")
+        assertEquals(listOf(rtl), parseDocuments(serializeDocuments(listOf(rtl))))
         assertFails { doc.copy(reminderDays = -1).validated() }
         assertFails { doc.copy(reminderDays = 366).validated() }
         assertFails { doc.copy(date = LocalDate.of(1899, 12, 31)).validated() }

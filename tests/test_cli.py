@@ -174,6 +174,32 @@ class Cli(unittest.TestCase):
         self.src.write_bytes(HEADER + "وثيقة 👩‍💻\t2027-01-01\n".encode())
         self.assertIn("وثيقة 👩‍💻", self.check("listar", DATE, self.src))
 
+    def test_invisible_required_labels_fail_before_queries_and_mutations(self):
+        header = EXTENDED.splitlines(keepends=True)[0]
+        output = self.dir / "previous.ics"
+        output.write_bytes(b"previous")
+        for invisible in ("\u200b", "\u2060\u00ad", "\u0301\ufe0f", " \u200d "):
+            for field in (0, 2):
+                row = ["Ficha fictícia", DATE, "Equipe", "", "0"]
+                row[field] = invisible
+                original = header + ("\t".join(row) + "\n").encode()
+                self.src.write_bytes(original)
+                self.check("validar", self.src, status=2)
+                diagnostic = run("validar", self.src, "--diagnosticos-json")
+                self.assertEqual((diagnostic.returncode, diagnostic.stderr), (2, b""))
+                self.assertEqual(json.loads(diagnostic.stdout)[0]["linha"], 2)
+                self.check("relatorio", DATE, self.src, "--formato", "json", status=2)
+                self.check("calendario", DATE, self.src, "--saida", output,
+                           "--sobrescrever", status=2)
+                self.assertEqual(self.src.read_bytes(), original)
+                self.assertEqual(output.read_bytes(), b"previous")
+                self.src.write_bytes(EXTENDED)
+                self.check("adicionar", self.src, *row, status=2)
+                self.check("listar", DATE, self.src, "--categoria", invisible, status=2)
+                self.assertEqual(self.src.read_bytes(), EXTENDED)
+        self.src.write_bytes(header + "👩‍💻\t2027-01-01\tA\u0301\t\t0\n".encode())
+        self.assertIn("👩‍💻", self.check("listar", DATE, self.src))
+
     def test_aggregate_report_formats_and_date_coverage(self):
         before = self.src.read_bytes()
         def get(format_name, *filters):

@@ -50,6 +50,18 @@ private fun validateText(value: String, field: String, maximum: Int, allowEmpty:
     require(allowEmpty || value.isNotBlank()) { "$field não pode estar vazio" }
     require(value.length <= maximum) { "$field excede $maximum caracteres" }
     require(StandardCharsets.UTF_8.newEncoder().canEncode(value)) { "$field contém Unicode incompleto" }
+    // Required labels need graphic content, not merely isolated marks or
+    // format characters. Notes remain optional and lossless.
+    require(allowEmpty || value.codePoints().anyMatch { point ->
+        Character.isLetter(point) || when (Character.getType(point).toByte()) {
+            Character.DECIMAL_DIGIT_NUMBER, Character.LETTER_NUMBER, Character.OTHER_NUMBER,
+            Character.CONNECTOR_PUNCTUATION, Character.DASH_PUNCTUATION, Character.START_PUNCTUATION,
+            Character.END_PUNCTUATION, Character.INITIAL_QUOTE_PUNCTUATION, Character.FINAL_QUOTE_PUNCTUATION,
+            Character.OTHER_PUNCTUATION, Character.MATH_SYMBOL, Character.CURRENCY_SYMBOL,
+            Character.MODIFIER_SYMBOL, Character.OTHER_SYMBOL -> true
+            else -> false
+        }
+    }) { "$field deve conter texto visível" }
     require(value.none { it.isISOControl() || it == '\u2028' || it == '\u2029' }) {
         "$field contém caracteres de controle ou separadores de linha"
     }

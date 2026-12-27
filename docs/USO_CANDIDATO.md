@@ -35,3 +35,5 @@ específicos. Código 0: sucesso; 2: uso/entrada/operação inválida.
 For private records, keep local backups, review exported titles and
 categories, and use a trusted directory. No calendar client or AI agent
 compatibility is implied. This candidate is not the commercial Agensi skill.
+
+Falha ao escrever stdout devolve código 2. Uma gravação anterior à confirmação pode já ter sido concluída; confira o cadastro ou o destino antes de repetir.

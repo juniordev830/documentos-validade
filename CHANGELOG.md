@@ -1,6 +1,7 @@
 # Alterações
 
 ## Em revisão
+- Detecta falhas de escrita na saída e orienta verificar o cadastro antes de repetir alterações.
 
 - As prévias de remoção e renovação recusam nomes reservados à trava e múltiplos vínculos físicos detectáveis, como a edição real, sem gravar nem criar travas.
 

@@ -441,6 +441,27 @@ class Cli(unittest.TestCase):
         self.assertEqual(self.src.read_bytes(), original)
         self.assertEqual(list(self.dir.glob(".documentos-*.tmp")), [])
 
+    @unittest.skipUnless(sys.platform.startswith("linux") and Path("/dev/full").exists(),
+                         "Linux output failure device required")
+    def test_failed_stdout_is_not_reported_as_success(self):
+        original = self.src.read_bytes()
+        def send(*args):
+            with open("/dev/full", "wb") as destination:
+                return subprocess.run(["java", "-jar", str(JAR), *map(str, args)],
+                                      stdout=destination, stderr=subprocess.PIPE, timeout=30)
+        for args in (("listar", DATE, self.src), ("relatorio", DATE, self.src),
+                     ("calendario", DATE, self.src, "--sem-notas")):
+            result = send(*args)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("Falha ao escrever".encode(), result.stderr)
+            self.assertEqual(self.src.read_bytes(), original)
+        result = send("adicionar", self.src, "Fictício", "2027-03-01")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("confira".encode(), result.stderr.lower())
+        self.assertIn("antes de repetir".encode(), result.stderr.lower())
+        self.assertIn("Fictício".encode(), self.src.read_bytes())
+        self.assertEqual(self.check("validar", self.src), "Documentos válidos: 6\n")
+
     def test_size_boundaries(self):
         for rows in (9999, 10000, 10001):
             self.src.write_bytes(HEADER + b"".join(f"Chave {i}\t2027-01-01\n".encode() for i in range(rows)))

@@ -1,6 +1,8 @@
 # Alterações
 
 ## Em revisão
+- Recusa controles explícitos de direção bidirecional em campos e filtros de categoria, preservando escrita RTL comum e cadastro original.
+
 - Detecta falhas de escrita na saída e orienta verificar o cadastro antes de repetir alterações.
 
 - As prévias de remoção e renovação recusam nomes reservados à trava e múltiplos vínculos físicos detectáveis, como a edição real, sem gravar nem criar travas.

@@ -50,7 +50,7 @@ For example, `java -jar app.jar renovar docs.tsv "Fictional document" 2027-01-15
 
 Use the [complete command reference](README.md#comandos) for argument order, filters and shell examples. Start with a copied synthetic TSV. A legacy file uses `titulo` and `validade`; the extended format adds `categoria`, `notas` and `lembrete_dias`. See the [file format and limits](README.md#formato-de-arquivo).
 
-Text fields reject control characters and Unicode line/paragraph separators (U+2028, U+2029), keeping each TSV record on one line for Unicode-aware readers. Existing files containing these separators are rejected with a line diagnostic and never automatically rewritten.
+Text fields reject control characters and Unicode line/paragraph separators (U+2028, U+2029), keeping each TSV record on one line for Unicode-aware readers. Explicit bidirectional text controls (U+061C, U+200E/U+200F, U+202A–U+202E and U+2066–U+2069) are also rejected to avoid visually reordering dates, statuses and labels. Ordinary right-to-left letters and emoji joiners remain supported. Existing files containing these characters are rejected with a line diagnostic and never automatically rewritten.
 
 A TSV or calendar can expose titles, categories and, unless omitted, notes. `--sem-notas` is not anonymization. Do not publish real copies or sync generated calendars to another service without checking what they contain. The project does not provide encryption or multi-user storage.
 

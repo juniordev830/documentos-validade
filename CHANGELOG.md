@@ -1,6 +1,7 @@
 # Alterações
 
 ## Em revisão
+- Evita falsa recusa de escritores cooperantes quando a pré-verificação observa zero vínculos no inode retirado por uma troca atômica; o check sob lock segue estrito.
 - Rejeita alterações detectáveis durante a leitura TSV, verificando tamanho, identidade e datas antes/depois da coleta; arquivos acima do limite são recusados antes de abrir.
 - Recusa controles explícitos de direção bidirecional em campos e filtros de categoria, preservando escrita RTL comum e cadastro original.
 

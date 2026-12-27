@@ -707,7 +707,21 @@ object DocumentTests {
         }
     }
 
+    private fun testLinkCountBeforeWriterLock() {
+        // A concurrent atomic rename can retire the inode sampled by stat
+        // before the cooperative writer lock has been acquired.
+        assertThat(runCatching { requireSingleLink(0, beforeWriterLock = true) }.isSuccess,
+            "Pré-verificação deve aguardar o lock após observar inode retirado")
+        assertFails { requireSingleLink(0) }
+        assertFails { requireSingleLink(2, beforeWriterLock = true) }
+        assertFails { requireSingleLink(2) }
+        assertThat(runCatching { requireSingleLink(1, beforeWriterLock = true) }.isSuccess,
+            "Arquivo comum permitido na pré-verificação")
+        assertThat(runCatching { requireSingleLink(1) }.isSuccess, "Arquivo comum permitido sob lock")
+    }
+
     fun runAll() {
+        testLinkCountBeforeWriterLock()
         testStableCatalogueRead()
         testExternalCatalogueChange()
         testRemovePreview()

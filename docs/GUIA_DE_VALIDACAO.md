@@ -44,6 +44,9 @@ Também compara os cinco registros da demonstração, verifica o SHA-256
 inalterado durante consultas, testa links e sobrescrita e cobre 9.999,
 10.000 e 10.001 documentos e 1.999.999, 2.000.000 e 2.000.001 bytes.
 Sem dados reais, data de referência do teste fixada em 2026-12-31.
+A suíte Kotlin também cobre a observação transitória de zero vínculos físicos antes
+do lock durante troca atômica concorrente: o check sob lock continua exigindo
+exatamente um vínculo; aliases reais são recusados em ambas as etapas.
 
 ## Corrigir várias linhas antes de tentar novamente
 

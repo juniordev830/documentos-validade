@@ -280,19 +280,28 @@ fun saveDocuments(file: File, documents: List<Document>) {
  * after atomic replacement and bypass the pathname-based writer lock.
  * Unix link counts are checked where the provider exposes them.
  */
-private fun rejectMultipleLinks(path: Path) {
-    if (Files.exists(path, NOFOLLOW_LINKS) && "unix" in path.fileSystem.supportedFileAttributeViews()) {
-        val links = Files.getAttribute(path, "unix:nlink", NOFOLLOW_LINKS) as Number
-        require(links.toLong() == 1L) { "Arquivo com múltiplos vínculos físicos não permitido" }
+internal fun requireSingleLink(links: Long, beforeWriterLock: Boolean = false) {
+    // A stat racing with another cooperative writer's atomic rename can
+    // observe the retired inode with nlink=0. Defer ONLY that observation
+    // until the writer lock; real aliases still fail before lock creation.
+    require(links == 1L || (beforeWriterLock && links == 0L)) {
+        "Arquivo com múltiplos vínculos físicos não permitido"
     }
 }
 
-private fun validateEditTarget(target: Path) {
+private fun rejectMultipleLinks(path: Path, beforeWriterLock: Boolean = false) {
+    if (Files.exists(path, NOFOLLOW_LINKS) && "unix" in path.fileSystem.supportedFileAttributeViews()) {
+        val links = Files.getAttribute(path, "unix:nlink", NOFOLLOW_LINKS) as Number
+        requireSingleLink(links.toLong(), beforeWriterLock)
+    }
+}
+
+private fun validateEditTarget(target: Path, beforeWriterLock: Boolean = false) {
     val name = target.fileName.toString()
     require(!name.startsWith(".") || !name.endsWith(".documentos.lock")) {
         "Nome reservado para arquivo de bloqueio"
     }
-    rejectMultipleLinks(target)
+    rejectMultipleLinks(target, beforeWriterLock)
 }
 
 /** Validate the edit target and resulting serialized snapshot without opening a writer lock. */
@@ -321,7 +330,7 @@ internal fun editDocuments(file: File, allowCreate: Boolean = false, transform: 
     val target = checkedPath(file)
     val directory = target.parent
     require(directory != null && Files.isDirectory(directory)) { "Diretório de destino inexistente" }
-    validateEditTarget(target)
+    validateEditTarget(target, beforeWriterLock = true)
     val lock = directory.resolve(".${target.fileName}.documentos.lock")
     openWriterLock(lock).use { channel ->
         channel.lock().use {

@@ -831,9 +831,10 @@ fun executeCommand(args: Array<String>): String {
 }
 
 // CLI protocols remain UTF-8 even when the terminal uses another encoding.
-private fun writeUtf8(stream: java.io.PrintStream, text: String) {
+private fun writeUtf8(stream: java.io.PrintStream, text: String): Boolean {
     stream.write(text.toByteArray(StandardCharsets.UTF_8))
-    stream.flush()
+    // PrintStream records I/O failures internally rather than throwing IOException.
+    return !stream.checkError()
 }
 
 fun main(args: Array<String>) {
@@ -842,9 +843,16 @@ fun main(args: Array<String>) {
             DocumentTests.runAll()
             return
         }
-        writeUtf8(System.out, executeCommand(args))
+        if (!writeUtf8(System.out, executeCommand(args))) {
+            // A mutation or calendar publication can already be committed even
+            // though its receipt could not reach stdout; do not invite a retry.
+            writeUtf8(System.err, "Erro: Falha ao escrever a saída; confira o cadastro ou destino antes de repetir.\n")
+            kotlin.system.exitProcess(2)
+        }
     } catch (error: InvalidRows) {
-        writeUtf8(System.out, error.report)
+        if (!writeUtf8(System.out, error.report)) {
+            writeUtf8(System.err, "Erro: Falha ao escrever o diagnóstico.\n")
+        }
         kotlin.system.exitProcess(2)
     } catch (error: Exception) {
         val message = when (error) {

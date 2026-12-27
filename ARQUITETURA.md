@@ -34,3 +34,5 @@ substitui atomicamente quando a operação foi autorizada. A substituição recu
 renderizado integralmente antes de qualquer gravação e usa UTC apenas no
 `DTSTAMP`; vencimentos continuam datas civis. O design mantém dois arquivos
 Kotlin compiláveis diretamente e não exige framework ou serviço.
+
+A camada de entrada/saída verifica o indicador de falha do PrintStream em stdout, sem repetir mutações já executadas.

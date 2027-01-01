@@ -72,6 +72,37 @@ class Candidate(unittest.TestCase):
                 self.assertTrue(exported.startswith(b"BEGIN:VCALENDAR\r\n"))
                 self.assertEqual(exported.count(b"BEGIN:VEVENT\r\n"), 2)
                 self.assertEqual(digest(target / "documentos-exemplo.tsv"), before)
+                dates_only = run("calendario", "2026-11-08", "documentos-exemplo.tsv",
+                                 "--somente-datas")
+                self.assertIn("SUMMARY:Vencimento\r\n", dates_only)
+                self.assertNotIn("VALARM", dates_only)
+                self.assertNotIn("CATEGORIES:", dates_only)
+                self.assertNotIn("DESCRIPTION:", dates_only)
+                self.assertEqual(digest(target / "documentos-exemplo.tsv"), before)
+                anonymous_list = run("listar", "2026-11-08", "documentos-exemplo.tsv",
+                                     "--sem-identificacao")
+                self.assertEqual(anonymous_list.splitlines()[0], "validade\tdias_restantes\tstatus")
+                self.assertEqual(len(anonymous_list.splitlines()), 3)
+                for row in anonymous_list.splitlines()[1:]:
+                    self.assertRegex(row, r"^\d{4}-\d{2}-\d{2}\t-?\d+\t(VENCIDO|VENCE_HOJE|PROXIMO|EM_DIA)$")
+                self.assertEqual(digest(target / "documentos-exemplo.tsv"), before)
+                report_daily = run("relatorio", "2026-11-08", "documentos-exemplo.tsv",
+                                   "--formato", "diario-tsv")
+                lines = report_daily.splitlines()
+                self.assertEqual(lines[0], "validade\tdias_restantes\tstatus\tquantidade")
+                self.assertEqual(sum(int(line.split("\t")[3]) for line in lines[1:]), 2)
+                for line in lines[1:]:
+                    self.assertRegex(line, r"^\d{4}-\d{2}-\d{2}\t-?\d+\t(VENCIDO|VENCE_HOJE|PROXIMO|EM_DIA)\t[1-9][0-9]*$")
+                self.assertEqual(digest(target / "documentos-exemplo.tsv"), before)
+                monthly = run("relatorio", "2026-11-08", "documentos-exemplo.tsv",
+                              "--formato", "mensal-tsv").splitlines()
+                self.assertEqual(monthly[0], "mes\ttotal\tvencidos\tvencem_hoje\tproximos\tem_dia")
+                self.assertEqual(sum(int(row.split("\t")[1]) for row in monthly[1:]), 2)
+                for row in monthly[1:]:
+                    month, total, *counts = row.split("\t")
+                    self.assertRegex(month, r"^\d{4}-\d{2}$")
+                    self.assertEqual(int(total), sum(map(int, counts)))
+                self.assertEqual(digest(target / "documentos-exemplo.tsv"), before)
                 # The standalone artifact must refuse an invisible required
                 # label before replacing a previously valid calendar.
                 invalid = target / "invisible.tsv"

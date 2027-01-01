@@ -54,7 +54,9 @@ Text fields reject control characters and Unicode line/paragraph separators (U+2
 
 Before locking a catalogue for editing, an observed zero Unix link count may refer to an inode retired by a concurrent atomic replacement; the authoritative check under the lock still requires exactly one link, and actual hard-link aliases are refused immediately. The CLI checks file size, identity and timestamps before and after its bounded read (including ctime on Unix). Detectable source changes abort the operation before using the data; retry with a stable file. This is not a transactional snapshot: use a trusted directory and avoid concurrent external edits or synchronization.
 
-A TSV or calendar can expose titles, categories and, unless omitted, notes. `--sem-notas` is not anonymization. Do not publish real copies or sync generated calendars to another service without checking what they contain. The project does not provide encryption or multi-user storage.
+Use `listar 2026-12-31 examples/documentos.tsv --status proximo --sem-identificacao` for a read-only TSV listing with expiry date, days remaining and status only. Filters and pagination still apply; titles, categories and notes are omitted. There is still one row per document, so dates and counts may be sensitive. Use the aggregate report to disclose counts only.
+
+A TSV or calendar can expose titles, categories and, unless omitted, notes. `--sem-notas` is not anonymization. Use `calendario 2026-12-31 examples/documentos.tsv --status proximo --somente-datas` for a date-only calendar: filters are applied first, then one generic all-day event per distinct expiry date is emitted. Its stable UID derives from that date, not document fields. Titles, categories, notes, per-date document counts and alarms are omitted. Dates may still be sensitive. Do not publish real copies or sync generated calendars to another service without checking what they contain. The project does not provide encryption or multi-user storage.
 
 ## Project status
 
@@ -70,7 +72,7 @@ returns 0 on success or 2 on invalid input, usage or operation failure.
 CLI edits lock a persistent sidecar file in the same folder and validate the
 complete new catalogue before atomically replacing the previous file. Use a
 trusted local directory and do not remove the lock during active operations.
-Edits reject reserved sidecar names, nonempty locks and multiple hard links on providers exposing Unix link counts. New POSIX locks are created with mode 0600. On other filesystems, use a single catalogue path and private permissions. An editor outside this CLI does not share the lock. Before publication, edits compare the original bytes (or initially missing file) again and reject a detected external change. Comparison and replacement are not indivisible: do not edit concurrently outside the CLI. Query commands and dry
+Intermediate path components must be existing directories, including before `..`; normalization cannot silently redirect an invalid path to another catalogue or export. Edits reject reserved sidecar names, nonempty locks and multiple hard links on providers exposing Unix link counts. New POSIX locks are created with mode 0600. On other filesystems, use a single catalogue path and private permissions. An editor outside this CLI does not share the lock. Before publication, edits compare the original bytes (or initially missing file) again and reject a detected external change. Comparison and replacement are not indivisible: do not edit concurrently outside the CLI. Query commands and dry
 runs leave the TSV unchanged. A named calendar output must be new unless you
 explicitly add `--sobrescrever`. Like catalogue edits, calendar replacement rejects destinations with multiple hard links when Unix link counts are available. Choose a new name or deliberately remove the alias first. The filesystem must support hard links for
 new calendar outputs and atomic replacement for edits. Calendar exports can
@@ -93,6 +95,23 @@ to stderr. The original `validar` command is unchanged.
 ### Reports in JSON, CSV or Markdown
 
 Add `--formato json`, `--formato csv` or `--formato markdown` to `relatorio`. These formats return the reference date, window and aggregate counts without titles, categories or notes. Existing filters still work; use `listar` for individual records. Omitting `--formato` preserves the original text output.
+
+Use `relatorio 2026-12-31 examples/documentos.tsv --dias 30 --atencao --formato diario-tsv`
+to plan renewals by date without revealing titles, categories or notes. It
+returns a TSV with expiry date, remaining days, status and count, one row per
+distinct selected date in ascending order (omitting days with no selected
+records). All supported report filters are applied first; an empty selection
+returns only the header, and the entire input is validated without modification.
+Pagination is only supported by `listar`. Dates and counts remain potentially
+sensitive; this is not an anonymization guarantee.
+
+Use `--formato mensal-tsv` on the same report command for a monthly workload
+forecast. Each selected calendar month (YYYY-MM) has total, expired, due today,
+upcoming and valid counts; the four status counts sum to total. Filters are
+applied first, empty months are omitted, and an empty selection returns only
+the header. No individual dates, titles, categories or notes are included.
+The complete input is validated and left unchanged. Monthly counts may still
+be sensitive.
 
 For automated triage, `validar FILE.tsv --diagnosticos-json` returns line, status and reason without copying input values. `DATA_NAO_IDENTIFICADA` means an empty expiry date; `DADOS_INCONSISTENTES` covers other row errors. Exit 2 with JSON means the rows need review; fatal file errors still go to stderr. The source TSV is never changed.
 

@@ -20,11 +20,13 @@ java -jar app.jar --self-test
 java -jar app.jar --help
 java -jar app.jar validar documentos-exemplo.tsv
 java -jar app.jar relatorio 2026-11-08 documentos-exemplo.tsv --sem-categorias
+java -jar app.jar relatorio 2026-11-08 documentos-exemplo.tsv --formato diario-tsv
+java -jar app.jar relatorio 2026-11-08 documentos-exemplo.tsv --formato mensal-tsv
 java -jar app.jar calendario 2026-11-08 documentos-exemplo.tsv --sem-notas --saida exemplo.ics
 ```
 
 O exemplo é fictício. Crie cópias e backups do seu TSV em diretório local
-confiável; consultas não alteram o cadastro. Alterações detectáveis entre
+confiável; consultas não alteram o cadastro. O relatório diário omite títulos, categorias e notas, mas datas e contagens ainda podem ser sensíveis. O relatório mensal omite também os dias individuais. Alterações detectáveis entre
 a inspeção e o final da leitura são recusadas; mantenha o arquivo estável
 antes de tentar novamente. Comandos de edição requerem
 permissão para gravação, bloqueio e substituição atômica. Não remova o

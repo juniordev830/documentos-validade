@@ -1,6 +1,11 @@
 # Alterações
 
 ## Em revisão
+- Relatório mensal TSV (`--formato mensal-tsv`) consolida contagens por mês e situação sem dias individuais ou identificação.
+- Relatório diário em TSV (`--formato diario-tsv`) agrupa datas e quantidades após filtros, sem títulos, categorias ou notas.
+- Lista datas, dias restantes e status sem títulos ou categorias com `listar --sem-identificacao`, preservando filtros, páginas e cadastro.
+- Exporta calendário de datas distintas com `--somente-datas`, sem identificação dos documentos, contagens ou alarmes, preservando os filtros e o cadastro.
+- Recusa componentes intermediários inexistentes ou não diretórios antes de normalizar caminhos.
 - Evita falsa recusa de escritores cooperantes quando a pré-verificação observa zero vínculos no inode retirado por uma troca atômica; o check sob lock segue estrito.
 - Rejeita alterações detectáveis durante a leitura TSV, verificando tamanho, identidade e datas antes/depois da coleta; arquivos acima do limite são recusados antes de abrir.
 - Recusa controles explícitos de direção bidirecional em campos e filtros de categoria, preservando escrita RTL comum e cadastro original.

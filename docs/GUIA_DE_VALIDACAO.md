@@ -10,6 +10,7 @@ java -jar app.jar --self-test
 java -jar app.jar validar examples/documentos.tsv
 java -jar app.jar listar 2026-11-08 examples/documentos.tsv
 java -jar app.jar relatorio 2026-11-08 examples/documentos.tsv --sem-categorias
+java -jar app.jar relatorio 2026-11-08 examples/documentos.tsv --formato diario-tsv
 ```
 
 O [CI](../.github/workflows/ci.yml) também exercita o .ics e a compatibilidade da CLI. A presença de um teste no repositório não comprova que ele passou; registre o comando e o resultado da execução no PR.

@@ -23,11 +23,11 @@ flowchart TD
     subgraph MAPA["Cadastro local · Main.kt"]
         CLI("Comandos<br/>executeCommand")
         TSV("Cadastro TSV<br/>examples/documentos.tsv")
-        Read("Leitura limitada, conferência do arquivo e UTF-8<br/>readTsvBytes / parseDocuments")
+        Read("Caminho válido, leitura limitada e UTF-8<br/>checkedPath / readTsvBytes / parseDocuments")
         Edit("Edição sob bloqueio e conferência dos dados<br/>editDocuments")
         Query("Filtros e totais<br/>listDocuments / buildReport")
         ICS("Eventos iCalendar<br/>renderCalendar")
-        Save("Destino sem aliases e publicação atômica<br/>replaceLocalFile")
+        Save("Caminho válido, destino sem aliases e troca atômica<br/>checkedPath / replaceLocalFile")
         CLI -->|"consulta"| Read
         CLI -->|"simula"| Preview("Prévia sem escrita<br/>previewEdit + serializeDocuments")
         CLI -->|"altera"| Edit
@@ -36,6 +36,9 @@ flowchart TD
         Read -->|"classifica"| Query
         Preview -->|"valida caminho e lê"| Read
         Query -->|"seleciona eventos"| ICS
+        Query -->|"lista normal ou sem identificação"| Listing("TSV de consulta<br/>validade / dias / status")
+        Query -->|"agrupa datas e conta"| Daily("TSV diário<br/>validade / dias / status / quantidade")
+        Query -->|"agrupa mês e status"| Monthly("TSV mensal<br/>mês / total / contagens por status")
         Edit -->|"valida, compara versão e grava"| Save
         ICS -.->|"saída em arquivo"| Save
     end
@@ -46,7 +49,7 @@ flowchart TD
     class CLI,TSV input
     class Read,Save data
     class Edit,Query,Preview domain
-    class ICS output
+    class ICS,Listing,Daily,Monthly output
     style MAPA fill:#e4e8fb,stroke:#9b8cba,color:#232642
     linkStyle default stroke:#51466e,stroke-width:2px
 ```
@@ -190,6 +193,17 @@ Em `listar`, use `--limite N` para ver a primeira página, ou adicione
 e a ordenação por validade e título. Uma página além do resultado mantém
 apenas o cabeçalho TSV; sem essas opções, a lista continua completa.
 
+Para compartilhar uma lista sem títulos ou categorias, use:
+
+```bash
+java -jar app.jar listar 2026-12-31 examples/documentos.tsv --status proximo --sem-identificacao
+```
+
+O resultado é TSV de consulta com `validade`, `dias_restantes` e `status`.
+Os filtros e a paginação continuam iguais e o cadastro não é alterado. Há uma
+linha por documento, portanto datas e quantidades continuam potencialmente
+sensíveis. Para divulgar exclusivamente contagens, use o relatório agregado.
+
 O comando `relatorio` aceita os mesmos filtros de `listar`. Os totais por
 situação e categoria refletem apenas os documentos selecionados. Categorias
 que diferem só por maiúsculas e minúsculas, como `Pessoal` e `PESSOAL`, somam
@@ -203,7 +217,13 @@ valendo; sem essa opção, a divisão por categoria permanece no relatório.
 A exportação explícita com `calendario` aceita os mesmos filtros de
 `listar`. Use `--sem-notas` para omitir as notas do .ics mantendo os
 lembretes. Títulos e categorias continuam no arquivo; confira-os antes
-de compartilhar. Sem opções, a exportação continua completa e
+de compartilhar. Para um calendário de datas sem identificação dos documentos, use
+`calendario 2026-12-31 examples/documentos.tsv --status proximo --somente-datas`.
+Os filtros são aplicados primeiro; a saída agrupa cada data em um único evento
+de dia inteiro chamado Vencimento, com UID estável derivado só da data (distinto
+dos UIDs de documentos). Não exporta títulos, categorias, notas, quantidade de
+documentos ou alarmes individuais. As datas em si podem revelar informações;
+não trate o arquivo como anonimização absoluta. Sem opções, a exportação continua completa e
 compatível com o comando antigo. A data de referência do calendário deve ter
 ano de 0001 a 9999, assim como as referências de listagem, relatórios e os
 limites do filtro por validade. Todas exigem exatamente AAAA-MM-DD, sem sinal
@@ -320,6 +340,8 @@ tabela TSV; falhas globais saem em stderr.
 
 ## Integridade e privacidade
 
+- Componentes intermediários do caminho devem ser diretórios existentes, inclusive antes de `..`. A normalização não transforma um caminho inválido em outro cadastro ou destino; a operação falha sem alterar os arquivos.
+
 - Antes e depois da leitura, a CLI confere tamanho, identidade e datas do arquivo quando fornecidos pelo sistema (também ctime em Unix). Entradas acima de 2 MB são recusadas antes da coleta e a leitura permanece limitada. Se uma alteração detectável ocorrer, a operação falha antes de usar os dados; releia e tente novamente. Isso não constitui uma captura transacional: mantenha o cadastro e o diretório sob controle, sem editores ou sincronização simultâneos.
 
 - Os quatro comandos de edição mantêm um bloqueio exclusivo, do início da leitura à troca do arquivo, em `.<nome>.documentos.lock`, ao lado do TSV. Esse arquivo auxiliar fica no disco para que processos diferentes usem o mesmo bloqueio; não o exclua durante operações. O bloqueio é cooperativo: editores externos ou versões antigas não participam. Antes da publicação, as edições conferem novamente os bytes lidos (ou a ausência inicial do arquivo), recusando uma alteração externa detectada. A comparação e a troca não são uma operação indivisível; não edite simultaneamente por fora da CLI.
@@ -341,9 +363,40 @@ No cenário sintético de 10.000 documentos, a mediana aquecida foi 7,193 ms
 para ler e validar, e 62,867 ms para renderizar o calendário em memória.
 Veja a [tabela completa e o comando reproduzível](docs/DESEMPENHO.md).
 
-### Relatório em JSON, CSV ou Markdown
+### Relatório em JSON, CSV, Markdown ou TSV diário/mensal
 
 Acrescente `--formato json`, `--formato csv` ou `--formato markdown` ao comando `relatorio`. Os três formatos são agregados: mostram a data de referência, a janela e as contagens sem títulos, categorias ou notas. Os filtros já existentes continuam válidos; para consultar documentos individuais, use `listar`. Sem `--formato`, o texto anterior permanece igual.
+
+Para planejar a carga de renovações por dia sem compartilhar títulos, categorias
+ou notas, use:
+
+```sh
+java -jar app.jar relatorio 2026-12-31 examples/documentos.tsv --dias 30 --atencao --formato diario-tsv
+```
+
+O resultado TSV tem cabeçalho `validade	dias_restantes	status	quantidade`
+(colunas separadas por TAB). Há uma linha por data de validade distinta da
+seleção, em ordem crescente, com contagem inteira; datas sem documentos não
+aparecem. A janela e o status são calculados a partir da mesma data de referência
+e os filtros são combinados antes do agrupamento, inclusive `--lembrete-ativo`.
+Se a seleção estiver vazia, retorna somente o cabeçalho. O cadastro inteiro é
+validado e permanece intacto. Esse formato não mostra categorias, mesmo sem
+`--sem-categorias`; não aceita paginação, reservada a `listar`. Datas e contagens
+podem ser sensíveis e não garantem anonimização.
+
+Para planejar carga mensal sem expor dias individuais, use:
+
+```sh
+java -jar app.jar relatorio 2026-12-31 examples/documentos.tsv --dias 30 --formato mensal-tsv
+```
+
+O TSV mensal contém as colunas `mes`, `total`, `vencidos`, `vencem_hoje`,
+`proximos` e `em_dia`. Cada linha representa um mês civil (AAAA-MM) em ordem
+cronológica, com a soma dos quatro estados igual ao total. Filtros e janela
+são aplicados antes da agregação; meses sem registros não aparecem. O relatório
+valida o TSV inteiro, não altera o cadastro e não revela títulos, categorias,
+notas nem datas individuais. A seleção vazia retorna apenas o cabeçalho.
+Mesmo contagens mensais podem ser sensíveis.
 
 Para triagem automatizada, `validar ARQUIVO.tsv --diagnosticos-json` devolve linha, situação e motivo, sem copiar valores. `DATA_NAO_IDENTIFICADA` indica validade vazia; `DADOS_INCONSISTENTES`, outros erros. Código 2 com JSON indica linhas que precisam de revisão; erros gerais continuam no stderr. O cadastro TSV nunca é alterado.
 

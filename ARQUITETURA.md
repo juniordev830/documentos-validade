@@ -12,7 +12,7 @@ A aplicação é uma CLI Kotlin/JVM. Processa cadastros TSV no disco, acompanha 
 | Exportação | [Main.kt](Main.kt) · `renderCalendar`, `foldIcsLine` | Gera .ics com datas de dia inteiro, identificadores estáveis, texto escapado e dobra de linhas por octetos. |
 | Validação automatizada | [Tests.kt](Tests.kt), [CI](.github/workflows/ci.yml) | Exercita regras e comandos com dados fictícios, sem contas ou serviços externos. |
 
-O [mapa do README](README.md#arquitetura-e-fluxo-do-cadastro) mostra como as partes se conectam. Consultas e simulações de remoção ou renovação não regravam o cadastro; implantação móvel não é requisito para usar o executável.
+O [mapa do README](README.md#arquitetura-e-fluxo-do-cadastro) mostra como as partes se conectam. A listagem `--sem-identificacao` projeta validade, dias restantes e status após filtros e paginação, mantendo uma linha por documento. O relatório diário TSV usa a mesma seleção de `listDocuments`, agrega os resultados por validade e emite contagens, sem valores de identificação. O relatório mensal agrupa por YearMonth e situação após os mesmos filtros, sem dias individuais. Consultas e simulações de remoção ou renovação não regravam o cadastro; implantação móvel não é requisito para usar o executável.
 
 ## Proposta histórica, fora da versão atual
 
@@ -32,7 +32,7 @@ usam o mesmo lock não são cobertos. O editor reserva os nomes laterais, exige 
 um temporário no destino; em seguida, cria o nome novo sem sobrescrever ou
 substitui atomicamente quando a operação foi autorizada. A substituição recusa destinos com múltiplos links físicos quando o provedor informa a contagem Unix. O calendário é
 renderizado integralmente antes de qualquer gravação e usa UTC apenas no
-`DTSTAMP`; vencimentos continuam datas civis. O design mantém dois arquivos
+`DTSTAMP`; vencimentos continuam datas civis. No modo `--somente-datas`, após aplicar os filtros, o renderizador projeta somente as datas distintas em eventos genéricos, sem campos privados nem alarmes; os UIDs usam um domínio de chaves separado. O design mantém dois arquivos
 Kotlin compiláveis diretamente e não exige framework ou serviço.
 
 A camada de entrada/saída verifica o indicador de falha do PrintStream em stdout, sem repetir mutações já executadas.

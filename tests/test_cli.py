@@ -59,6 +59,97 @@ class Cli(unittest.TestCase):
         self.assertNotIn("NOTA_INTERNA", text)
         self.assertEqual(hashlib.sha256(self.src.read_bytes()).digest(), before)
 
+    def test_monthly_report_preserves_counts_after_filters(self):
+        payload = EXTENDED + b"Outro privado\t2027-01-07\tSigilo\tNOTA_EXTRA\t2\n"
+        self.src.write_bytes(payload)
+        def report(*flags):
+            return self.check("relatorio", DATE, self.src, "--formato", "mensal-tsv", *flags)
+        header = "mes\ttotal\tvencidos\tvencem_hoje\tproximos\tem_dia\n"
+        self.assertEqual(report(), header + "2026-12\t2\t1\t1\t0\t0\n2027-01\t4\t0\t0\t3\t1\n")
+        self.assertEqual(report("--categoria", "eQuIpE", "--status", "proximo"),
+                         header + "2027-01\t1\t0\t0\t1\t0\n")
+        self.assertEqual(report("--dias", "0"), header + "2026-12\t2\t1\t1\t0\t0\n2027-01\t4\t0\t0\t0\t4\n")
+        self.assertEqual(report("--validade-entre", "2027-01-07", "2027-01-30"),
+                         header + "2027-01\t3\t0\t0\t3\t0\n")
+        self.assertEqual(report("--categoria", "Ausente"), header)
+        self.assertEqual(report("--lembrete-ativo"), header + "2027-01\t1\t0\t0\t1\t0\n")
+        self.assertEqual(self.src.read_bytes(), payload)
+        self.check("listar", DATE, self.src, "--formato", "mensal-tsv", status=2)
+        self.check("relatorio", DATE, self.src, "--formato", "mensal-tsv", "--limite", "1", status=2)
+        self.src.write_bytes(payload + b"INVALID\t2027-02-30\tOutra\t\t0\n")
+        self.check("relatorio", DATE, self.src, "--formato", "mensal-tsv",
+                   "--categoria", "Equipe", status=2)
+
+    def test_daily_report_groups_dates_after_filters_and_preserves_source(self):
+        payload = EXTENDED + b"Outro privado\t2027-01-07\tSigilo\tNOTA_EXTRA\t2\n"
+        self.src.write_bytes(payload)
+        def report(*flags):
+            return self.check("relatorio", DATE, self.src, "--formato", "diario-tsv", *flags)
+        header = "validade\tdias_restantes\tstatus\tquantidade\n"
+        self.assertEqual(report(), header +
+                         "2026-12-30\t-1\tVENCIDO\t1\n2026-12-31\t0\tVENCE_HOJE\t1\n"
+                         "2027-01-07\t7\tPROXIMO\t2\n2027-01-30\t30\tPROXIMO\t1\n"
+                         "2027-01-31\t31\tEM_DIA\t1\n")
+        self.assertEqual(report("--status", "proximo", "--categoria", "eQuIpE"),
+                         header + "2027-01-07\t7\tPROXIMO\t1\n")
+        self.assertEqual(report("--lembrete-ativo"), header + "2027-01-07\t7\tPROXIMO\t1\n")
+        self.assertEqual(report("--validade-entre", "2027-01-07", "2027-01-30"),
+                         header + "2027-01-07\t7\tPROXIMO\t2\n2027-01-30\t30\tPROXIMO\t1\n")
+        self.assertEqual(report("--dias", "0", "--atencao"),
+                         header + "2026-12-30\t-1\tVENCIDO\t1\n2026-12-31\t0\tVENCE_HOJE\t1\n")
+        self.assertEqual(report("--categoria", "Ausente"), header)
+        self.assertEqual(report("--sem-categorias"), report())
+        self.check("listar", DATE, self.src, "--formato", "diario-tsv", status=2)
+        self.check("relatorio", DATE, self.src, "--formato", "diario-tsv", "--limite", "2", status=2)
+        self.assertEqual(self.src.read_bytes(), payload)
+        invalid = payload + b"privado\t2027-02-30\tSigilo\tNOTA_INVALIDA\t0\n"
+        self.src.write_bytes(invalid)
+        self.check("relatorio", DATE, self.src, "--formato", "diario-tsv",
+                   "--categoria", "Ausente", status=2)
+        self.assertEqual(self.src.read_bytes(), invalid)
+
+    def test_calendar_dates_only_does_not_expose_identity_or_counts(self):
+        # Two matching records on one day collapse to one anonymous event.
+        self.src.write_bytes(EXTENDED + b"Outro privado\t2027-01-07\tSigilo\tNOTA_EXTRA\t2\n")
+        before = self.src.read_bytes()
+        flags = ("--status", "proximo", "--somente-datas")
+        text = self.check("calendario", DATE, self.src, *flags)
+        self.assertEqual(re.findall(r"^DTSTART;VALUE=DATE:(.*)\r$", text, re.M),
+                         ["20270107", "20270130"])
+        self.assertEqual(re.findall(r"^SUMMARY:(.*)\r$", text, re.M),
+                         ["Vencimento", "Vencimento"])
+        for forbidden in ("Contrato Mar", "Outro privado", "Sigilo", "Unidade", "NOTA_", "CATEGORIES:", "DESCRIPTION:", "VALARM"):
+            self.assertNotIn(forbidden, text)
+        original_uids = re.findall(r"^UID:(.*)\r$", self.check("calendario", DATE, self.src, "--status", "proximo"), re.M)
+        anonymous_uids = re.findall(r"^UID:(.*)\r$", text, re.M)
+        self.assertTrue(set(original_uids).isdisjoint(anonymous_uids))
+        self.assertEqual(len(set(anonymous_uids)), 2)
+        target = self.dir / "datas.ics"
+        self.check("calendario", DATE, self.src, *flags, "--saida", target, "--sem-notas")
+        # DTSTAMP may differ, but the event IDs remain stable.
+        self.assertEqual(re.findall(r"^UID:(.*)\r$", target.read_bytes().decode("utf-8"), re.M), anonymous_uids)
+        self.assertEqual(self.src.read_bytes(), before)
+        empty = self.check("calendario", DATE, self.src, "--categoria", "Ausente", "--somente-datas")
+        self.assertNotIn("BEGIN:VEVENT", empty)
+        self.check("listar", DATE, self.src, "--somente-datas", status=2)
+        self.check("relatorio", DATE, self.src, "--somente-datas", status=2)
+
+    def test_listing_without_identifiers_preserves_filters_and_pages(self):
+        self.src.write_bytes(EXTENDED + b"Outro privado\t2027-01-07\tSigilo\tNOTA_EXTRA\t2\n")
+        original = self.src.read_bytes()
+        flags = ("--status", "proximo", "--sem-identificacao")
+        expected = "validade\tdias_restantes\tstatus\n2027-01-07\t7\tPROXIMO\n2027-01-07\t7\tPROXIMO\n2027-01-30\t30\tPROXIMO\n"
+        self.assertEqual(self.check("listar", DATE, self.src, *flags), expected)
+        self.assertEqual(self.check("listar", DATE, self.src, *flags, "--limite", "2", "--pagina", "2"),
+                         "validade\tdias_restantes\tstatus\n2027-01-30\t30\tPROXIMO\n")
+        self.assertEqual(self.check("listar", DATE, self.src, *flags, "--categoria", "Ausente"),
+                         "validade\tdias_restantes\tstatus\n")
+        self.assertEqual(self.check("listar", DATE, self.src, *flags, "--categoria", "EQUIPE"),
+                         "validade\tdias_restantes\tstatus\n2027-01-07\t7\tPROXIMO\n")
+        self.check("relatorio", DATE, self.src, "--sem-identificacao", status=2)
+        self.check("calendario", DATE, self.src, "--sem-identificacao", status=2)
+        self.assertEqual(self.src.read_bytes(), original)
+
     def test_civil_date_contract_is_shared_between_commands(self):
         original = self.src.read_bytes()
         output = self.dir / "previous.ics"
@@ -404,6 +495,30 @@ class Cli(unittest.TestCase):
         self.assertCountEqual([tuple(row.split("\t")) for row in rows], expected)
         self.assertEqual(self.check("validar", self.src), f"Documentos válidos: {len(expected)}\n")
         self.assertEqual(list(self.dir.glob(".documentos-*.tmp")), [])
+
+    def test_non_directory_components_are_not_erased_by_normalization(self):
+        before = self.src.read_bytes()
+        component = self.dir / "ordinary-file"
+        component.write_bytes(b"fixture")
+        missing = self.dir / "missing-directory"
+        previous = self.dir / "previous.ics"
+        previous.write_bytes(b"previous export")
+        for parent in (component, missing):
+            bad_input = f"{parent}/../{self.src.name}"
+            bad_output = f"{parent}/../{previous.name}"
+            with self.subTest(parent=parent.name):
+                self.check("validar", bad_input, status=2)
+                self.check("adicionar", bad_input, "Ficticio", "2027-04-01", status=2)
+                self.check("calendario", DATE, self.src, "--saida", bad_output,
+                           "--sobrescrever", status=2)
+                self.assertEqual(self.src.read_bytes(), before)
+                self.assertEqual(previous.read_bytes(), b"previous export")
+                self.assertEqual(list(self.dir.glob(".*.documentos.lock")), [])
+        # Navigation through a genuine directory is still valid.
+        child = self.dir / "subdirectory"
+        child.mkdir()
+        self.assertIn("Documentos válidos: 5",
+                      self.check("validar", f"{child}/../{self.src.name}"))
 
     def test_links_and_safe_calendar(self):
         before = self.src.read_bytes()

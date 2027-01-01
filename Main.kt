@@ -15,6 +15,7 @@ import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption.*
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
@@ -216,9 +217,14 @@ fun serializeDocuments(documents: List<Document>): String {
 private fun checkedPath(file: File): Path {
     val absolute = file.toPath().toAbsolutePath()
     var current = absolute.root
-    for (component in absolute) {
+    for ((index, component) in absolute.withIndex()) {
         current = current.resolve(component)
         require(!Files.isSymbolicLink(current)) { "Caminho simbólico não permitido" }
+        // Normalize only after verifying that the original path can actually
+        // be traversed; a missing or regular-file prefix cannot be erased by "..".
+        require(index == absolute.nameCount - 1 || Files.isDirectory(current, NOFOLLOW_LINKS)) {
+            "Componente intermediário deve ser um diretório existente"
+        }
     }
     return absolute.normalize()
 }
@@ -475,15 +481,9 @@ data class ExpiryReport(
 )
 
 fun buildReport(documents: List<Document>, today: LocalDate, upcomingDays: Int = 30): ExpiryReport =
-    buildReport(documents, today, upcomingDays, category = null, onlyAttention = false, onlyActiveReminders = false)
+    buildReport(listDocuments(documents, today, upcomingDays))
 
-private fun buildReport(
-    documents: List<Document>, today: LocalDate, upcomingDays: Int, category: String?,
-    onlyAttention: Boolean, onlyActiveReminders: Boolean, expiryRange: ClosedRange<LocalDate>? = null, status: ExpiryStatus? = null
-): ExpiryReport {
-    val overviews = listDocuments(
-        documents, today, upcomingDays, category, onlyAttention, onlyActiveReminders, expiryRange, status
-    )
+private fun buildReport(overviews: List<DocumentOverview>): ExpiryReport {
     val counts = overviews.groupingBy { it.status }.eachCount()
     val categoryCounts = sortedMapOf<String, Int>(CATEGORY_ORDER)
     for ((document) in overviews) {
@@ -545,7 +545,7 @@ private fun calendarUidKey(document: Document): String {
         .joinToString(separator = "", prefix = "\u0000") { "${it.length}:$it" }
 }
 
-private fun renderCalendar(documents: List<Document>, today: LocalDate, includeNotes: Boolean): String {
+private fun renderCalendar(documents: List<Document>, today: LocalDate, includeNotes: Boolean, datesOnly: Boolean = false): String {
     require(today.year in 1..9999) {
         "Ano da data de referência do calendário deve estar entre 0001 e 9999"
     }
@@ -555,8 +555,13 @@ private fun renderCalendar(documents: List<Document>, today: LocalDate, includeN
     val lines = mutableListOf(
         "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Documentos Validade//PT-BR", "CALSCALE:GREGORIAN"
     )
-    for (document in documents.sortedWith(compareBy<Document> { it.date }.thenBy { it.title })) {
-        val uid = UUID.nameUUIDFromBytes(calendarUidKey(document).toByteArray(StandardCharsets.UTF_8))
+    // Collapse matching expiries before rendering: no identifying fields,
+    // counts or individual reminder settings enter a dates-only event.
+    val selected = if (datesOnly) documents.map { it.date }.distinct()
+        .map { Document("Vencimento", it) } else documents
+    for (document in selected.sortedWith(compareBy<Document> { it.date }.thenBy { it.title })) {
+        val key = if (datesOnly) "\u0000datas:" + document.date else calendarUidKey(document)
+        val uid = UUID.nameUUIDFromBytes(key.toByteArray(StandardCharsets.UTF_8))
         lines += "BEGIN:VEVENT"
         lines += "UID:$uid@documentos-validade.local"
         lines += "DTSTAMP:$stamp"
@@ -591,7 +596,28 @@ private fun parseDay(value: String): LocalDate {
     return day
 }
 
-private enum class ReportFormat { TEXT, JSON, CSV, MARKDOWN }
+private enum class ReportFormat { TEXT, JSON, CSV, MARKDOWN, DAILY_TSV, MONTHLY_TSV }
+
+private fun encodeDailyReport(rows: List<DocumentOverview>): String = buildString {
+    appendLine("validade\tdias_restantes\tstatus\tquantidade")
+    // Classification depends only on expiry date and the common reference/window.
+    val days = rows.groupingBy { Triple(it.document.date, it.daysRemaining, it.status) }.eachCount()
+    for ((key, count) in days.entries.sortedBy { it.key.first }) {
+        val (date, remaining, status) = key
+        appendLine("$date\t$remaining\t$status\t$count")
+    }
+}
+
+private fun encodeMonthlyReport(rows: List<DocumentOverview>): String = buildString {
+    appendLine("mes\ttotal\tvencidos\tvencem_hoje\tproximos\tem_dia")
+    val months = rows.groupBy { YearMonth.from(it.document.date) }.toSortedMap()
+    for ((month, records) in months) {
+        val counts = records.groupingBy { it.status }.eachCount()
+        appendLine(listOf(month, records.size, counts[ExpiryStatus.VENCIDO] ?: 0,
+            counts[ExpiryStatus.VENCE_HOJE] ?: 0, counts[ExpiryStatus.PROXIMO] ?: 0,
+            counts[ExpiryStatus.EM_DIA] ?: 0).joinToString("\t"))
+    }
+}
 
 private fun encodeAggregateReport(report: ExpiryReport, today: LocalDate, days: Int, format: ReportFormat): String {
     val metrics = listOf("total" to report.total, "vencidos" to report.expired,
@@ -616,7 +642,7 @@ private fun encodeAggregateReport(report: ExpiryReport, today: LocalDate, days: 
             appendLine("| --- | ---: |")
             metrics.forEach { (name, count) -> appendLine("| $name | $count |") }
         }
-        ReportFormat.TEXT -> error("O relatório de texto usa o formato legado")
+        ReportFormat.TEXT, ReportFormat.DAILY_TSV, ReportFormat.MONTHLY_TSV -> error("Formato usa renderizador próprio")
     }
 }
 
@@ -625,7 +651,8 @@ private data class QueryOptions(
     val onlyActiveReminders: Boolean = false, val omitNotes: Boolean = false, val outputFile: File? = null,
     val expiryRange: ClosedRange<LocalDate>? = null, val status: ExpiryStatus? = null,
     val omitCategories: Boolean = false, val limit: Int? = null, val page: Int = 1,
-    val overwrite: Boolean = false, val reportFormat: ReportFormat = ReportFormat.TEXT
+    val overwrite: Boolean = false, val reportFormat: ReportFormat = ReportFormat.TEXT,
+    val datesOnly: Boolean = false, val omitIdentifiers: Boolean = false
 )
 
 private fun queryOptions(args: Array<String>, start: Int, export: Boolean = false, report: Boolean = false, list: Boolean = false): QueryOptions {
@@ -677,7 +704,9 @@ private fun queryOptions(args: Array<String>, start: Int, export: Boolean = fals
                     "json" -> ReportFormat.JSON
                     "csv" -> ReportFormat.CSV
                     "markdown" -> ReportFormat.MARKDOWN
-                    else -> throw IllegalArgumentException("Use --formato json|csv|markdown")
+                    "diario-tsv" -> ReportFormat.DAILY_TSV
+                    "mensal-tsv" -> ReportFormat.MONTHLY_TSV
+                    else -> throw IllegalArgumentException("Use --formato json|csv|markdown|diario-tsv|mensal-tsv")
                 }
                 options = options.copy(reportFormat = format)
             }
@@ -688,6 +717,14 @@ private fun queryOptions(args: Array<String>, start: Int, export: Boolean = fals
             "--sem-notas" -> {
                 require(export) { "A opção --sem-notas é exclusiva de calendario" }
                 options = options.copy(omitNotes = true)
+            }
+            "--sem-identificacao" -> {
+                require(list) { "A opção --sem-identificacao é exclusiva de listar" }
+                options = options.copy(omitIdentifiers = true)
+            }
+            "--somente-datas" -> {
+                require(export) { "A opção --somente-datas é exclusiva de calendario" }
+                options = options.copy(datesOnly = true)
             }
             "--saida" -> {
                 require(export) { "A opção --saida é exclusiva de calendario" }
@@ -732,9 +769,9 @@ private val CLI_HELP = """
 
     Consultar:
       validar ARQUIVO.tsv [--diagnosticos|--diagnosticos-json]
-      listar DATA ARQUIVO.tsv [FILTROS] [--limite N --pagina N]
-      relatorio DATA ARQUIVO.tsv [FILTROS] [--sem-categorias] [--formato json|csv|markdown]
-      calendario DATA ARQUIVO.tsv [FILTROS] [--sem-notas] [--saida DESTINO.ics] [--sobrescrever]
+      listar DATA ARQUIVO.tsv [FILTROS] [--limite N --pagina N] [--sem-identificacao]
+      relatorio DATA ARQUIVO.tsv [FILTROS] [--sem-categorias] [--formato json|csv|markdown|diario-tsv|mensal-tsv]
+      calendario DATA ARQUIVO.tsv [FILTROS] [--sem-notas] [--somente-datas] [--saida DESTINO.ics] [--sobrescrever]
       DATA ARQUIVO.tsv   formato legado: calendário completo em stdout
 
     Alterar:
@@ -749,6 +786,10 @@ private val CLI_HELP = """
     Datas AAAA-MM-DD (anos 0001 a 9999; validade cadastrada: 1900 a 9998).
     Próximos são os dias 1 a N, excluindo hoje.
     --atencao inclui vencidos, hoje e próximos. --sem-notas não oculta títulos e categorias.
+    --sem-identificacao lista validade, dias restantes e status; datas e quantidades continuam visíveis.
+    --formato diario-tsv agrega contagens por validade, sem títulos, categorias ou notas.
+    --formato mensal-tsv agrega por mês e situação, sem dias individuais ou identificação.
+    --somente-datas exporta um evento genérico por data, sem notas, categorias ou alarmes.
     --diagnosticos lista a primeira falha de cada linha em TSV, sem seus valores.
     --saida cria um novo arquivo; use --sobrescrever apenas para substituição intencional.
     --self-test executa verificações; --help ou -h mostra esta ajuda.
@@ -771,7 +812,7 @@ fun executeCommand(args: Array<String>): String {
         }
         "calendario" -> {
             require(args.size >= 3) {
-                "Uso: calendario DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao] [--lembrete-ativo] [--validade-entre INÍCIO FIM] [--status SITUAÇÃO] [--sem-notas] [--saida arquivo.ics] [--sobrescrever]"
+                "Uso: calendario DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao] [--lembrete-ativo] [--validade-entre INÍCIO FIM] [--status SITUAÇÃO] [--sem-notas] [--somente-datas] [--saida arquivo.ics] [--sobrescrever]"
             }
             val today = parseDay(args[1])
             val options = queryOptions(args, 3, export = true)
@@ -780,14 +821,14 @@ fun executeCommand(args: Array<String>): String {
                 readDocuments(input), today, options.days, options.category, options.onlyAttention,
                 options.onlyActiveReminders, options.expiryRange, options.status
             ).map { it.document }
-            val content = renderCalendar(selected, today, includeNotes = !options.omitNotes)
+            val content = renderCalendar(selected, today, includeNotes = !options.omitNotes, datesOnly = options.datesOnly)
             if (options.outputFile == null) content else {
                 saveCalendarFile(input, options.outputFile, content, options.overwrite)
                 "Calendário salvo\n"
             }
         }
         "listar" -> {
-            require(args.size >= 3) { "Uso: listar DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao] [--lembrete-ativo] [--validade-entre INÍCIO FIM] [--status SITUAÇÃO] [--limite N] [--pagina N]" }
+            require(args.size >= 3) { "Uso: listar DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao] [--lembrete-ativo] [--validade-entre INÍCIO FIM] [--status SITUAÇÃO] [--limite N] [--pagina N] [--sem-identificacao]" }
             val today = parseDay(args[1])
             val options = queryOptions(args, 3, list = true)
             val rows = listDocuments(
@@ -799,27 +840,36 @@ fun executeCommand(args: Array<String>): String {
                 val end = (start + limit).coerceAtMost(rows.size.toLong())
                 rows.subList(start.toInt(), end.toInt())
             } ?: rows
-            (listOf("titulo\tvalidade\tcategoria\tdias_restantes\tstatus") + pageRows.map {
+            if (options.omitIdentifiers) {
+                (listOf("validade\tdias_restantes\tstatus") + pageRows.map {
+                    "${it.document.date}\t${it.daysRemaining}\t${it.status}"
+                }).joinToString("\n", postfix = "\n")
+            } else (listOf("titulo\tvalidade\tcategoria\tdias_restantes\tstatus") + pageRows.map {
                 "${it.document.title}\t${it.document.date}\t${it.document.category}\t${it.daysRemaining}\t${it.status}"
             }).joinToString("\n", postfix = "\n")
         }
         "relatorio" -> {
-            require(args.size >= 3) { "Uso: relatorio DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao] [--lembrete-ativo] [--validade-entre INÍCIO FIM] [--status SITUAÇÃO] [--sem-categorias] [--formato json|csv|markdown]" }
+            require(args.size >= 3) { "Uso: relatorio DATA arquivo.tsv [--dias N] [--categoria NOME] [--atencao] [--lembrete-ativo] [--validade-entre INÍCIO FIM] [--status SITUAÇÃO] [--sem-categorias] [--formato json|csv|markdown|diario-tsv|mensal-tsv]" }
             val today = parseDay(args[1])
             val options = queryOptions(args, 3, report = true)
-            val report = buildReport(
+            val rows = listDocuments(
                 readDocuments(File(args[2])), today, options.days, options.category, options.onlyAttention,
                 options.onlyActiveReminders, options.expiryRange, options.status
             )
-            if (options.reportFormat != ReportFormat.TEXT) {
-                encodeAggregateReport(report, today, options.days, options.reportFormat)
-            } else buildString {
-                appendLine("Total: ${report.total}")
-                appendLine("Vencidos: ${report.expired}")
-                appendLine("Vencem hoje: ${report.dueToday}")
-                appendLine("Próximos: ${report.upcoming}")
-                appendLine("Em dia: ${report.valid}")
-                if (!options.omitCategories) report.byCategory.forEach { (category, count) -> appendLine("$category: $count") }
+            if (options.reportFormat == ReportFormat.DAILY_TSV) encodeDailyReport(rows)
+            else if (options.reportFormat == ReportFormat.MONTHLY_TSV) encodeMonthlyReport(rows)
+            else {
+                val report = buildReport(rows)
+                if (options.reportFormat != ReportFormat.TEXT) {
+                    encodeAggregateReport(report, today, options.days, options.reportFormat)
+                } else buildString {
+                    appendLine("Total: ${report.total}")
+                    appendLine("Vencidos: ${report.expired}")
+                    appendLine("Vencem hoje: ${report.dueToday}")
+                    appendLine("Próximos: ${report.upcoming}")
+                    appendLine("Em dia: ${report.valid}")
+                    if (!options.omitCategories) report.byCategory.forEach { (category, count) -> appendLine("$category: $count") }
+                }
             }
         }
         "adicionar" -> {
